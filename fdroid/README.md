@@ -5,7 +5,7 @@
 > `https://neuralstem.miku.pub/fdroid/repo/`
 > 不要使用 `raw.githubusercontent.com`，也不要把本机绝对路径写进 F-Droid 配置。
 
-当前源由 GitHub Actions 自动发布，最新验证版本：**0.4.2 (402)**。
+当前源由 GitHub Actions 自动发布，最新验证版本：**0.4.3 (403)**（索引含 0.3.0~0.4.3 共 8 个版本）。
 
 ## 用户安装
 
