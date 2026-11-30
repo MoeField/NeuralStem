@@ -138,3 +138,12 @@ GitHub Pages 已配置为 `gh-pages / (root)`；`CNAME`、`.nojekyll` 由发布�
 - repo signing key 丢失后无法继续给老用户签同一个源；必须备份 `keystore.p12` 和 `config.yml`。
 - 自建源没有官方审核，模型/第三方许可责任仍在发布者。
 - 不要把 keystore、密码、base64 贴到 issue/聊天/仓库。
+
+## 索引策略（2026-11-30 起）
+
+- 发布时**保留全部历史版本**（同包名多版本共存），不再删除旧 APK。
+- `Publish F-Droid repo` 会从 GitHub Releases 补齐所有 arm64 APK（缺什么补什么）。
+- 结果：F-Droid 里可选「其他版本」安装旧版本（如 MIT 的 v0.3.3）；
+  客户端默认仍按 versionCode 选最高版本（当前 v0.4.2）。
+- 注意：v0.3.3 的 publish 覆盖过 v0.4.2 索引（旧逻辑删旧 APK）；
+  下次发布或手动重跑 `Publish F-Droid repo`（workflow_dispatch, tag=v0.4.2）即可恢复多版本索引。
