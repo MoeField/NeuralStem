@@ -89,6 +89,24 @@ internal fun parseTracksJson(json: String?): List<PlayerViewModel.TrackUiState> 
     }.getOrDefault(emptyList())
 }
 
+/** 多轨快照三态判别结果。 */
+internal enum class TracksSnapshotAction { SET_MULTI, CLEAR, KEEP }
+
+/**
+ * 三态判别（纯函数，便于 JVM 测试，锁住 8f56995/3c81716 的语义）：
+ * - 非空 tracks → SET_MULTI（置多轨）
+ * - 空 tracks + json 非 null（显式空快照 `[]`）→ CLEAR（清空）
+ * - 空 tracks + json 为 null（快照缺失）→ KEEP（保持现有多轨态）
+ */
+internal fun resolveTracksSnapshotAction(
+    json: String?,
+    tracks: List<PlayerViewModel.TrackUiState>,
+): TracksSnapshotAction = when {
+    tracks.isNotEmpty() -> TracksSnapshotAction.SET_MULTI
+    json != null -> TracksSnapshotAction.CLEAR
+    else -> TracksSnapshotAction.KEEP
+}
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val separationDomain = SeparationDomain.get(app)
@@ -1743,13 +1761,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** 把 Service 回传的多轨快照镜像到 UI state。 */
     private fun applyTracksSnapshot(json: String?) {
         val tracks = parseTracksJson(json)
-        val inMt = tracks.isNotEmpty()
+        val action = resolveTracksSnapshotAction(json, tracks)
+        val inMt = action == TracksSnapshotAction.SET_MULTI
         // ★状态机：把“真源”的多轨状态同步进来（不触发副作用）。
         session.syncMode(
             if (inMt) SessionMode.MultiTrack("primary", tracks.map { it.id })
             else SessionMode.Single,
         )
-        if (inMt) {
+        if (action == TracksSnapshotAction.SET_MULTI) {
             // ★B1：VM/Activity 重建 → 直接从快照恢复“已在多轨”的本地态，
             //   否则 separationOn/lastStems=false，开关显示“原曲”、关不掉。
             isMultiTrackLoaded = true
@@ -1768,7 +1787,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     isMultiTrack = true,
                 ),
             )
-        } else if (json != null) {
+        } else if (action == TracksSnapshotAction.CLEAR) {
             // ★2026-11-27：只有**显式空快照**（`[]`，Service 确认已退出多轨）才清状态。
             //   `null` 表示这次 extras 里根本没有 tracksJson（快照缺失）——典型场景：
             //   边播分离刚调 CMD_LOAD_STREAM、`coordinator.active` 尚未置位，
