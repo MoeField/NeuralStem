@@ -2068,6 +2068,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             "VM",
             "$tag mt=${s.isMultiTrack} mtLoaded=$isMultiTrackLoaded tracks=${s.tracks.size} " +
                 "mode=${session.mode} hasMedia=${s.hasMedia} pwr=${s.playWhenReady} " +
+                "tracksDetail=${s.tracks.joinToString(",") { "${it.id}:v${it.volume}/m${it.muted}/s${it.solo}" }} " +
                 "edgePct=${s.separationEdge.edgePercent} starved=${s.separationEdge.edgeStarved} " +
                 "edgeStart=${s.separationEdge.edgeStartMs} sepFrac=${s.separationEdge.edgeSeparatedFraction} " +
                 "file=${s.fileName}",

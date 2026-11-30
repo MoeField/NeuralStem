@@ -2,6 +2,17 @@
 
 > 记录“改了什么、为什么、怎么验证”，方便后来人理解代码演进。这里不记录内部设备流水号或个人环境信息。
 
+## v0.4.2（进行中）：修复 v0.3.1 重构遗留的轨道控件无反馈
+
+- **回归点**：v0.3.1 Step 4（`9392742` 抽 `PlayerCommandHandler`）漏搬了 v0.3.0
+  `handleSetVolume/handleToggleMute/handleToggleSolo` 里的 `pushTracksSnapshot()`。
+- 现象：分离后混音页拖动音量条、点静音/solo 后 UI 无视觉反馈（值不回显）。
+- 修复：`PlayerCommandHandler` 增加 `onTracksChanged` 注入，三个 handler 改完轨道状态后推快照；
+  Service 传 `::pushTracksSnapshot`。
+- 验证（真机 + 探针 `tracksDetail`）：`inmt` → `vocals:v1.0/mfalse/sfalse`；
+  `mtvol vocals 0.3` → 收到新快照 `vocals:v0.3/mfalse/sfalse`。
+- 教训：抽类时按 v0.3.0 的 `pushTracksSnapshot` 调用点（8 处）逐条核对，本次漏了 3 处。
+
 ## v0.4.1（补记 3）：多轨快照 null 竞态 → 分离开关状态不同步
 
 - 现象：边播分离切多轨后，实际 `StemMixer` 在播（探针 `[Mixer] play`），但 UI 分离开关
