@@ -1,3 +1,14 @@
+NeuralStem — MIT License (historical, v0.3.2 and earlier)
+
+This MIT license applies to NeuralStem releases **up to and including v0.3.2**
+(see the corresponding git tags). Those releases remain available under MIT.
+
+Starting with v0.4.0 the project as a whole is licensed under
+GPL-3.0-or-later (see LICENSE), because it bundles Rubber Band
+(GPL-2.0-or-later / commercial dual license).
+
+------------------------------------------------------------------------------
+
 MIT License
 
 Copyright (c) 2026 MoeField
