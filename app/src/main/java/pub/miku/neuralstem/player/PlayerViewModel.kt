@@ -93,10 +93,19 @@ internal fun parseTracksJson(json: String?): List<PlayerViewModel.TrackUiState> 
 internal enum class TracksSnapshotAction { SET_MULTI, CLEAR, KEEP }
 
 /**
- * 三态判别（纯函数，便于 JVM 测试，锁住 8f56995/3c81716 的语义）：
- * - 非空 tracks → SET_MULTI（置多轨）
- * - 空 tracks + json 非 null（显式空快照 `[]`）→ CLEAR（清空）
- * - 空 tracks + json 为 null（快照缺失）→ KEEP（保持现有多轨态）
+ * 三态判别（纯函数，便于 JVM 测试，锁住 8f56995/3c81716 的语义）。
+ *
+ * 三态的**真实来源**（2026-11-30 按审查报告修正注释）：
+ * - **非空 tracks** → [TracksSnapshotAction.SET_MULTI]：Service 正常推送的多轨快照。
+ * - **json 非 null 但 tracks 为空** → [TracksSnapshotAction.CLEAR]：Service 明确给出空轨列表
+ *   （`buildTracksJson(emptyList())` = `"[]"`；当前实现里主要在**加载中/过渡态**出现，
+ *   **不是**“Service 确认已退出”的可靠退出信号）。
+ * - **json 为 null** → [TracksSnapshotAction.KEEP]：这次 extras 里根本没有该键
+ *   （`pushNow()` 只在 `snapshot() != null` 时写 tracksJson，而 `snapshot()` 在
+ *   `!coordinator.active || current == null` 时返回 null）→ 保持现有多轨态。
+ *
+ * 注意：**退出多轨并不依赖 CLEAR**——`exitMultiTrack()` / `doLoad()` 会在 VM 本地
+ * 直接清 `isMultiTrackLoaded`/`state.isMultiTrack`；CLEAR 只是兜底。
  */
 internal fun resolveTracksSnapshotAction(
     json: String?,
@@ -1788,7 +1797,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
         } else if (action == TracksSnapshotAction.CLEAR) {
-            // ★2026-11-27：只有**显式空快照**（`[]`，Service 确认已退出多轨）才清状态。
+            // ★2026-11-27（2026-11-30 修正注释）：只有**显式空快照**（`[]`）才清状态。
+            //   `[]` 的真实来源是 Service 给出了空轨列表（加载/过渡态），**不是**退出信号
+            //   （退出由 exitMultiTrack()/doLoad() 本地清态）。
             //   `null` 表示这次 extras 里根本没有 tracksJson（快照缺失）——典型场景：
             //   边播分离刚调 CMD_LOAD_STREAM、`coordinator.active` 尚未置位，
             //   Service 的 snapshot() 返回 null。若此时也清，会把刚置位的
