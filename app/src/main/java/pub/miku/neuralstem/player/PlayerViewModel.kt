@@ -1200,9 +1200,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             // 1) 先决策旧任务（收尾 vs 立即取消）
             //    ★顺序不能反：request 必须在 begin 之前，
             //      否则它会把刚建的新任务当成“旧任务”去收尾。
+            // ★v0.4.3：解码期间**先暂停上一首**——标题已经是新曲目，声音不能还是旧的。
+            //   解码完成 doLoad 会自动播新曲；期间播放键由 togglePlayPause 锁定；
+            //   用户 prev/next 切走会取消解码并加载目标曲（自然恢复播放）。
+            mediaController?.pause()
+            updatePlaying(false, PlayingSource.EXPLICIT)
             val letOldFinish = session.requestAvs3Decode()
             session.beginAvs3Decode(uri.toString(), displayName)
             syncAvs3ToUi()
+            // ★v0.4.3：解码期间标题就该是新曲名（doLoad 在解码完成后才设）。
+            //   否则 UI 仍显示上一首标题 + 解码提示，滑回后标题跳变，看起来"标题不对"。
+            _state.value = _state.value.copy(fileName = displayName)
             if (letOldFinish) {
                 // 旧任务已过 80%，让它在自己的协程里跑完（能落缓存）。
                 // 这里不等待它 —— 新任务照常开始（两个解码并行会抢 CPU，
@@ -1276,9 +1284,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             if (generation != loadGeneration) return@launch
             val fakeUri = "ncm:$srcUri"   // 仅用作状态机里的标识
 
+            // ★v0.4.3：解码期间先暂停上一首（标题已是新曲目，声音不能还是旧的）。
+            mediaController?.pause()
+            updatePlaying(false, PlayingSource.EXPLICIT)
             val letOldFinish = session.requestAvs3Decode()
             session.beginAvs3Decode(fakeUri, displayName)
             syncAvs3ToUi()
+            // ★v0.4.3：解码期间标题即新曲名，避免沿用上一首标题导致"标题不对"。
+            _state.value = _state.value.copy(fileName = displayName)
             if (letOldFinish) Log.i(TAG, "NCM: 旧任务进入收尾")
 
             val result = withContext(Dispatchers.IO) {
@@ -1578,6 +1591,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePlayPause() {
+        // ★v0.4.3：解码中锁定播放/暂停——此时没有"当前可播曲目"（上一首已暂停，
+        //   新曲还没解出来）。切走（prev/next）会取消解码，锁定自然解除。
+        if (_state.value.avs3Decode is Avs3Decode.Running) {
+            Log.i(TAG, "toggle: 解码中，忽略播放/暂停")
+            return
+        }
         val p = mediaController ?: return
         // ★2026-11-01：多轨时真实声音在 StemMixer，必须显式下发命令。
         //   不能再依赖“主轨 isPlaying 镜像到 mixer” —— 主轨是静音门面，
