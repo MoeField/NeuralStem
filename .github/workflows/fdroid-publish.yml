@@ -193,18 +193,33 @@ jobs:
 
       - name: Prepare repo from latest gh-pages
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           PAGES="$RUNNER_TEMP/fdroid-pages"
           WORK="$RUNNER_TEMP/fdroid-work"
           git fetch origin gh-pages
           git worktree add --detach "$PAGES" origin/gh-pages
-          # 保留已有图标/index；只替换 APK，避免同版本重复。
+          # 保留已有图标/index/APK；只追加新版本。
           cp -a "$PAGES/fdroid/repo/." "$WORK/repo/"
-          find "$WORK/repo" -maxdepth 1 -name 'pub.miku.neuralstem_*.apk' -delete
           cp "$RUNNER_TEMP/apk/app-arm64-v8a-release.apk" "$WORK/repo/"
+          # ★2026-11-30：索引**全部 release 版本**（同包名多版本共存）。
+          #   与 main 分支同一策略：不删历史 APK，并从 GitHub Releases 补齐缺失版本。
+          gh release list --limit 200 --json tagName --jq '.[].tagName' | while read -r tag; do
+            [ -z "$tag" ] && continue
+            base="pub.miku.neuralstem_${tag#v}_arm64-v8a.apk"
+            if [ -f "$WORK/repo/$base" ]; then continue; fi
+            tmpdir="$RUNNER_TEMP/dl-${tag}"
+            mkdir -p "$tmpdir"
+            if gh release download "$tag" --pattern 'app-arm64-v8a-release.apk' --dir "$tmpdir" --clobber 2>/dev/null; then
+              cp "$tmpdir/app-arm64-v8a-release.apk" "$WORK/repo/$base" 2>/dev/null || true
+            else
+              echo "::warning::release $tag 缺少 arm64 APK，跳过"
+            fi
+          done
           cp fdroid/metadata/*.yml "$WORK/metadata/"
-          ls -lh "$WORK/repo" | head
+          ls -lh "$WORK/repo"/*.apk | tail -30
 
       - name: Generate signed index
         shell: bash
