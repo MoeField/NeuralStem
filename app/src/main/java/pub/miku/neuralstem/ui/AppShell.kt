@@ -281,9 +281,9 @@ fun AppShell(
     //   edgeState/gate 的终值与上一次会话完全相同 → 只以它们为 key 会漏掉这次切换。
     //   把 repoState 也纳入 key（fast path 的 EdgeDone 会变），确保新会话仍触发切轨。
     LaunchedEffect(edgeState, edgeGate, repoState) {
-        // ★M3b：自动切轨/回原曲已由 SeparationDomain 的 Effect 驱动；
-        //   旧 effect 保留为 fallback（autoSwitchEnabled=false 时才会执行）。
-        if (separationDomain.autoSwitchEnabled) return@LaunchedEffect
+        // ★v0.3.3：**不能**整体 return —— Domain 的 Effect 只覆盖完整分离（LoadStems），
+        //   不覆盖 edge 流式切轨；此前 return 导致 edge 分离后永不自动切多轨
+        //   （开关停在「原曲」、波形异常）。内部 switchedSessionKey 已去重。
         val st = edgeState
         val gate = edgeGate
         val sessionKey = currentEdgeSessionKey()
@@ -446,6 +446,88 @@ fun AppShell(
             }
         },
     ) { padding ->
+        // ★v0.3.3：分离完成事件必须在**任意页面**都自动切文件多轨。
+        //   之前只在 SeparationScreen 的 LaunchedEffect 消费；用户在播放器页操作时
+        //   事件被搁置 → 「分离已完成但开关仍是原曲 / 波形异常」。
+        val spikeVm: pub.miku.neuralstem.spike.SpikeViewModel = viewModel()
+        val playStems2: (pub.miku.neuralstem.spike.SpikeViewModel.State.Done) -> Unit = { done ->
+                    // ★⑭b：若分离期间已切歌 → **不切多轨**，仅提示（防“播旧曲 stem、显新曲”错配）。
+                    if (!playerVm.separationMatchesCurrent()) {
+                        val t = playerVm.state.value.fileName
+                        scope.launch { snackbarHostState.showSnackbar("分离完成（$t），但你已切歌，未切换多轨") }
+                    } else {
+                        // 正常路径必须经 Domain attach；旧直接 loadMultiTrack
+                        // 不产生 attachment，会让 detach 变成 no-op。
+                        val attached = separationDomain.tryAttach()
+                        if (attached) {
+                            Log.i("AppShell", "2-stem 播放经 Domain attach")
+                        }
+                        if (!attached) {
+                            val files = listOf(done.vocalsFile, done.accompanimentFile)
+                            Log.w("AppShell", "2-stem Domain 无附件，兼容直接载入并同步")
+                            playerVm.loadMultiTrack(
+                                listOf(
+                                    Triple("vocals", "人声", done.vocalsFile),
+                                    Triple("accompaniment", "伴奏", done.accompanimentFile),
+                                ),
+                            )
+                            playerVm.play()
+                            separationDomain.onExternalPlaybackStemsLoaded(files)
+                        }
+                        // ★#3：延迟 0.8s 再跳页——让用户看到“✅ 分离完成”，
+                        //   而不是从 79% 直接消失（观感像“卡住后突然没了”）。
+                        scope.launch {
+                            delay(JUMP_DELAY_MS)
+                            current = AppDestination.PLAYER
+                        }
+                    }
+                }
+        val playStems4: (List<java.io.File>) -> Unit = { files ->
+                    if (!playerVm.separationMatchesCurrent()) {
+                        val t = playerVm.state.value.fileName
+                        scope.launch { snackbarHostState.showSnackbar("分离完成（$t），但你已切歌，未切换多轨") }
+                    } else {
+                        // 正常路径经 Domain；4 文件的 label/顺序由 Bridge 统一按文件名推导。
+                        val attached = separationDomain.tryAttach()
+                        if (attached) {
+                            Log.i("AppShell", "4-stem 播放经 Domain attach")
+                        }
+                        if (!attached) {
+                            Log.w("AppShell", "4-stem Domain 无附件，兼容直接载入并同步")
+                            playerVm.loadMultiTrack(
+                                files.map { f ->
+                                    val kind = f.nameWithoutExtension.lowercase()
+                                    Triple(kind, stemLabel(kind), f)
+                                },
+                            )
+                            playerVm.play()
+                            separationDomain.onExternalPlaybackStemsLoaded(files)
+                        }
+                        scope.launch {
+                            delay(JUMP_DELAY_MS)
+                            current = AppDestination.PLAYER
+                        }
+                    }
+                }
+        LaunchedEffect(spikeVm.pendingCompletion, current) {
+            if (current == AppDestination.SEPARATE) return@LaunchedEffect // 分离页自己消费
+            val cs = spikeVm.consumePendingCompletion() ?: return@LaunchedEffect
+            when (cs.kind) {
+                pub.miku.neuralstem.spike.state.SeparationKind.FULL_2 -> playStems2(
+                    pub.miku.neuralstem.spike.SpikeViewModel.State.Done(
+                        vocalsFile = cs.files[0],
+                        accompanimentFile = cs.files[1],
+                        modelLoadMs = cs.metrics.modelLoadMs,
+                        inferTimeMs = cs.metrics.inferTimeMs,
+                        peakPssMb = cs.metrics.peakPssMb,
+                        audioDurationMs = cs.metrics.audioDurationMs,
+                        fromCache = cs.metrics.fromCache,
+                    ),
+                )
+                pub.miku.neuralstem.spike.state.SeparationKind.FULL_4 -> playStems4(cs.files)
+                else -> Unit
+            }
+        }
         Row(modifier = Modifier.fillMaxSize()) {
             // 内容区（横屏时右侧栏占位由外层 Row 的第二个子项承担）
             Box(modifier = Modifier.weight(1f)) {
@@ -529,65 +611,8 @@ fun AppShell(
                     openModelLibToken++
                     current = AppDestination.SETTINGS
                 },
-                onPlayStems = { done ->
-                    // ★⑭b：若分离期间已切歌 → **不切多轨**，仅提示（防“播旧曲 stem、显新曲”错配）。
-                    if (!playerVm.separationMatchesCurrent()) {
-                        val t = playerVm.state.value.fileName
-                        scope.launch { snackbarHostState.showSnackbar("分离完成（$t），但你已切歌，未切换多轨") }
-                    } else {
-                        // 正常路径必须经 Domain attach；旧直接 loadMultiTrack
-                        // 不产生 attachment，会让 detach 变成 no-op。
-                        val attached = separationDomain.tryAttach()
-                        if (attached) {
-                            Log.i("AppShell", "2-stem 播放经 Domain attach")
-                        }
-                        if (!attached) {
-                            val files = listOf(done.vocalsFile, done.accompanimentFile)
-                            Log.w("AppShell", "2-stem Domain 无附件，兼容直接载入并同步")
-                            playerVm.loadMultiTrack(
-                                listOf(
-                                    Triple("vocals", "人声", done.vocalsFile),
-                                    Triple("accompaniment", "伴奏", done.accompanimentFile),
-                                ),
-                            )
-                            playerVm.play()
-                            separationDomain.onExternalPlaybackStemsLoaded(files)
-                        }
-                        // ★#3：延迟 0.8s 再跳页——让用户看到“✅ 分离完成”，
-                        //   而不是从 79% 直接消失（观感像“卡住后突然没了”）。
-                        scope.launch {
-                            delay(JUMP_DELAY_MS)
-                            current = AppDestination.PLAYER
-                        }
-                    }
-                },
-                onPlayStems4 = { files ->
-                    if (!playerVm.separationMatchesCurrent()) {
-                        val t = playerVm.state.value.fileName
-                        scope.launch { snackbarHostState.showSnackbar("分离完成（$t），但你已切歌，未切换多轨") }
-                    } else {
-                        // 正常路径经 Domain；4 文件的 label/顺序由 Bridge 统一按文件名推导。
-                        val attached = separationDomain.tryAttach()
-                        if (attached) {
-                            Log.i("AppShell", "4-stem 播放经 Domain attach")
-                        }
-                        if (!attached) {
-                            Log.w("AppShell", "4-stem Domain 无附件，兼容直接载入并同步")
-                            playerVm.loadMultiTrack(
-                                files.map { f ->
-                                    val kind = f.nameWithoutExtension.lowercase()
-                                    Triple(kind, stemLabel(kind), f)
-                                },
-                            )
-                            playerVm.play()
-                            separationDomain.onExternalPlaybackStemsLoaded(files)
-                        }
-                        scope.launch {
-                            delay(JUMP_DELAY_MS)
-                            current = AppDestination.PLAYER
-                        }
-                    }
-                },
+                onPlayStems = playStems2,
+                onPlayStems4 = playStems4,
             )
 
             AppDestination.SETTINGS -> SettingsScreen(

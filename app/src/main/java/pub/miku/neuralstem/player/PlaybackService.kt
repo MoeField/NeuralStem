@@ -173,6 +173,7 @@ class PlaybackService : MediaSessionService() {
             lastPitchRate = pitch
         },
         onCommandFailure = { c -> coordinator.abort(c) },
+        onTracksChanged = ::pushTracksSnapshot,
     )
 
 

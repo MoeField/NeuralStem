@@ -1768,7 +1768,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     isMultiTrack = true,
                 ),
             )
-        } else {
+        } else if (json != null) {
+            // ★v0.3.3：只有**显式空快照**（`[]`）才清；`null`（extras 里没有该键）保持现状。
+            //   边播分离刚切多轨时 Service 的 snapshot() 可能返回 null，
+            //   若此时也清会把刚置位的 isMultiTrack 打回 false 且之后无新快照 → 开关错。
             isMultiTrackLoaded = false
             _state.value = withDerived(
                 _state.value.copy(
@@ -1776,6 +1779,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     isMultiTrack = false,
                 ),
             )
+        } else {
+            Log.i(TAG, "tracks snapshot: null（快照缺失，保持现有多轨态）")
         }
         Log.i(TAG, "tracks snapshot: ${tracks.size} 轨 (inMultiTrack=$inMt, lastStems=$lastStems)")
     }

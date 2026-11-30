@@ -26,6 +26,8 @@ internal class PlayerCommandHandler(
     private val onSpeedPitchChanged: (speed: Float, pitchRate: Float) -> Unit,
     /** 命令抛异常时清场（对应原 catch 里的 abortMultiLoad）。 */
     private val onCommandFailure: (MultiTrackController) -> Unit,
+    /** 轨道可见状态变化后推快照（音量/静音/solo）。v0.3.3 回归修复。 */
+    private val onTracksChanged: () -> Unit,
     private val tag: String = "PlaybackService",
 ) {
 
@@ -164,18 +166,21 @@ internal class PlayerCommandHandler(
         if (!coordinator.setVolume(id, args.getFloat(MultiTrackSession.KEY_VOLUME, 1f))) {
             return err("非多轨")
         }
+        onTracksChanged()
         return ok()
     }
 
     private fun handleToggleMute(args: Bundle): SessionResult {
         val id = args.getString(MultiTrackSession.KEY_TRACK_ID) ?: return err("trackId 缺失")
         if (!coordinator.toggleMute(id)) return err("非多轨")
+        onTracksChanged()
         return ok()
     }
 
     private fun handleToggleSolo(args: Bundle): SessionResult {
         val id = args.getString(MultiTrackSession.KEY_TRACK_ID) ?: return err("trackId 缺失")
         if (!coordinator.toggleSolo(id)) return err("非多轨")
+        onTracksChanged()
         return ok()
     }
 
