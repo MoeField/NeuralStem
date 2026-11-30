@@ -11,6 +11,7 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Player -->
+    <string name="player_decoding">Decoding %1$d%% (spatial audio needs a one-time decode)</string>
     <string name="player_no_media">No audio imported</string>
     <string name="player_import">Import audio</string>
     <string name="player_play">Play</string>

@@ -2,7 +2,7 @@
 
 > 记录“改了什么、为什么、怎么验证”，方便后来人理解代码演进。这里不记录内部设备流水号或个人环境信息。
 
-## v0.4.2（进行中）：修复 v0.3.1 重构遗留的轨道控件无反馈
+## v0.4.2：修复 v0.3.1 重构遗留的回归（已发布）
 
 - **回归点**：v0.3.1 Step 4（`9392742` 抽 `PlayerCommandHandler`）漏搬了 v0.3.0
   `handleSetVolume/handleToggleMute/handleToggleSolo` 里的 `pushTracksSnapshot()`。
