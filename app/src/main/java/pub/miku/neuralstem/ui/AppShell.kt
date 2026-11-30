@@ -548,10 +548,8 @@ fun AppShell(
                 // ★R2：仅选中“选择型(FILE)歌单”时可导入；导入结果追加进该歌单。
                 importEnabled = importEnabled,
                 onImported = { uri, title ->
-                    playlistVm.appendTrack(
-                        selectedListId,
-                        PlaylistStore.TrackRef(uri.toString(), title),
-                    )
+                    // ★v0.4.3：走带可解码性检查的追加（公开版拒绝 AVS3 .m4a）。
+                    playlistVm.appendTrackChecked(selectedListId, uri, title)
                 },
                 onToggleSeparationHost = domainToggleSeparation,
                 // ★2026-11-01：自动消失的提示条（替代原来的 AlertDialog）。

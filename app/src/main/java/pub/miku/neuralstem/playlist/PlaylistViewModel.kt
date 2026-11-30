@@ -317,6 +317,27 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 追加单曲（**带可解码性检查**）。
+     *
+     * 播放器页「导入音频」走 `onImported → appendTrack`，绕过 [importFiles] 的检查；
+     * 公开版会把 AVS3 `.m4a` 也塞进歌单（真机复现）。这里统一走同一判据。
+     */
+    fun appendTrackChecked(listId: String, uri: Uri, title: String) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val spatial = withContext(Dispatchers.IO) {
+                isUnplayableSpatialAudio(ctx, uri, title)
+            }
+            if (spatial) {
+                Log.i(TAG, "appendTrackChecked 跳过无法解码的空间音频（AVS3）：$title")
+                _importNotice.value = "已跳过无法解码的空间音频（AVS3）：$title"
+                return@launch
+            }
+            appendTrack(listId, PlaylistStore.TrackRef(uri.toString(), title))
+        }
+    }
+
+    /**
      * **文件歌单**排序：把 [from] 移到 [to]。
      * 文件夹歌单不允许 → 忽略（日志）。
      */
@@ -557,6 +578,13 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
                     Log.i(TAG, "scanAudio: 跳过（非音频）$name")
                     continue
                 }
+                // ★v0.4.3：文件夹导入同样拒绝公开版不可解码的 AVS3 空间音频。
+                //   以前只拦单曲导入，文件夹扫描会把 .m4a(AVS3) 全收进歌单，播放必然失败。
+                //   只读 16KB 头部（stsd 在文件头附近），避免逐文件读 256KB 拖慢扫描。
+                if (isUnplayableSpatialAudio(ctx, f.uri, name, maxHeadBytes = 16 * 1024)) {
+                    Log.i(TAG, "scanAudio: 跳过无法解码的空间音频（AVS3）$name")
+                    continue
+                }
 
                 // ★一律保留 content://（读取走 MediaSourceReader）。
                 out.add(PlaylistStore.TrackRef(f.uri.toString(), name))
@@ -582,10 +610,15 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
      * 只针对 `.m4a`：其中约 99% 是 AVS3（`av3a`）空间音频，公开版没有解码器；
      * NCM 构建（`WITH_NCM=true`）保留原行为（按需 AVS3 解码链）。
      */
-    private fun isUnplayableSpatialAudio(ctx: Context, uri: Uri, name: String): Boolean {
+    private fun isUnplayableSpatialAudio(
+        ctx: Context,
+        uri: Uri,
+        name: String,
+        maxHeadBytes: Int = MediaSourceReader.DEFAULT_HEAD_BYTES,
+    ): Boolean {
         if (BuildConfig.WITH_NCM) return false
         if (!name.lowercase().endsWith(".m4a")) return false
-        val head = MediaSourceReader.readHead(ctx, uri) ?: return false
+        val head = MediaSourceReader.readHead(ctx, uri, maxHeadBytes) ?: return false
         return Avs3Probe.hasAvs3Codec(head)
     }
 
