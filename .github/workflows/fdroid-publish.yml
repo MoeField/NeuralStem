@@ -209,8 +209,14 @@ jobs:
           #   这里从 GitHub Releases 补齐所有 arm64 APK（缺什么补什么，已存在则跳过）。
           #   注：fdroid update 会按 APK 内容索引，文件名不影响结果；
           #       签名不一致的旧 APK 会在 update 阶段被提示/跳过，不影响新版本。
+          # 只补 v0.3.x / v0.4.x：更早的 release 可能用不同签名 key，
+          # fdroid update 遇到签名不一致的 APK 会直接 fatal（v0.4.3 首次验证踩到）。
           gh release list --limit 200 --json tagName --jq '.[].tagName' | while read -r tag; do
             [ -z "$tag" ] && continue
+            case "$tag" in
+              v0.3.*|v0.4.*) ;;
+              *) continue ;;
+            esac
             base="pub.miku.neuralstem_${tag#v}_arm64-v8a.apk"
             if [ -f "$WORK/repo/$base" ]; then continue; fi
             tmpdir="$RUNNER_TEMP/dl-${tag}"
