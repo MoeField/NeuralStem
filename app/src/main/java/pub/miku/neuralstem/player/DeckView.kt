@@ -291,7 +291,10 @@ private fun DrawScope.drawOverviewRing(
     playedColor: Color,
     unplayedColor: Color,
 ) {
-    if (wf == null || wf.pointCount == 0) {
+    // ★v0.4.4：player duration 未就绪时**不画波形**。
+    //   旧实现用 `decodedMs`（已解码时长）兜底当全曲基准 → 流式波形先铺满整圈，
+    //   等 ExoPlayer 报出真实时长后又被压缩 → 用户看到"波形在跳"。
+    if (wf == null || wf.pointCount == 0 || playerDurationMs <= 0) {
         drawCircle(unplayedColor, (rInner + rOut1) / 2f, center, style = Stroke(2f))
         return
     }
@@ -302,7 +305,7 @@ private fun DrawScope.drawOverviewRing(
     val decodedMs = wf.durationMs.coerceAtLeast(1L)
     for (i in 0 until lines) {
         val frac = i.toFloat() / lines                       // 0..1 全曲比例
-        val tMs = (frac * (if (playerDurationMs > 0) playerDurationMs else decodedMs)).toLong()
+        val tMs = (frac * playerDurationMs).toLong()
         if (tMs > decodedMs) continue                        // 未解码 → 不画（留空）
         val srcIdx = wf.indexForPositionMs(tMs)
         val j2 = wf.indexForPositionMs(tMs + 500L).coerceAtMost(wf.pointCount)
@@ -377,7 +380,9 @@ private fun DrawScope.drawStemOverviewRing(
         val decodedMs = wf.durationMs.coerceAtLeast(1L)
         for (i in 0 until lines) {
             val frac = i.toFloat() / lines
-            val tMs = (frac * (if (playerDurationMs > 0) playerDurationMs else decodedMs)).toLong()
+            // ★v0.4.4：同样不能拿 decodedMs 兜底（流式时会跳）；duration 未就绪直接跳过。
+            if (playerDurationMs <= 0) return
+            val tMs = (frac * playerDurationMs).toLong()
             val deg = -90f + i * perDeg
             val rad = Math.toRadians(deg.toDouble())
             val dx = cos(rad).toFloat(); val dy = sin(rad).toFloat()
