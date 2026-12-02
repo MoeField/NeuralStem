@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import pub.miku.neuralstem.spike.WavReader
+import pub.miku.neuralstem.player.pcm.PcmDecodePipeline
 import pub.miku.neuralstem.player.pcm.PcmSourceFactory
 import pub.miku.neuralstem.player.pcm.PcmStoreProvider
 import java.io.File
@@ -246,15 +247,43 @@ class WaveformExtractor(
         source: AudioSource.MediaUri,
         selfJob: Job?,
     ): ExtractResult {
-        // ★v0.4.4：**流式优先**（回归 0.2.x 体验）。
+        // ★v0.4.4：**一次解码两用**。
         //
-        // 旧实现优先走 PCM 复用路径：先整曲解码成 PCM 文件（4-5 分钟歌要 10+ 秒），
-        // 期间 progress 虽有增量 envelope，但用户观感仍是"波形要等十几秒"。
-        // 现在：先流式解码出波形（~1s 内出开头、边播边铺满），PCM 准备放后台并行，
-        // 供后续播放复用（不阻塞波形）。
-        val result = extractFromExtractor(source, selfJob)
-        if (result.complete) predecodePcm(source)
-        return result
+        // 旧实现优先 PcmStore.prepare（整曲解码成 PCM 后才出首个波形，10+ 秒）；
+        // 若改成"流式波形 + 后台 PCM"又会解码两遍。这里直接用 PcmDecodePipeline：
+        // 一次解码同时 ①写完整 WAV（播放/分离复用）②流式回调包络（波形 1-2s 出开头）。
+        // 完成后把 WAV adopt 进 PcmStore。
+        val ctx = contextProvider()
+        val descriptor = PcmSourceFactory.fromMediaUri(ctx, source.uri, source.label)
+        if (descriptor?.pcmCacheable == true) {
+            val pipeline = PcmDecodePipeline(ctx)
+            val tmp = File(ctx.cacheDir, "wf-pcm-${System.nanoTime()}.wav")
+            var last: WaveformData? = null
+            val artifact = try {
+                pipeline.decode(descriptor, tmp) { _, env ->
+                    env?.let {
+                        last = it
+                        _waveform.value = it
+                    }
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.w(TAG, "PCM 一次解码异常，回退流式：${source.uri}", t)
+                null
+            }
+            if (artifact != null) {
+                val data = last?.takeIf { it.pointCount > 0 } ?: extractFromWav(artifact.file)
+                if (data.pointCount > 0) {
+                    _waveform.value = data
+                    PcmStoreProvider.get(ctx).adopt(descriptor, artifact.file)
+                    Log.i(TAG, "waveform(pcm once): points=${data.pointCount}, dur=${data.durationMs}ms")
+                    return ExtractResult(data, complete = true)
+                }
+            }
+            runCatching { tmp.delete() }
+            Log.w(TAG, "PCM 一次解码失败，回退流式：${source.uri}")
+        }
+        return extractFromExtractor(source, selfJob)
     }
 
     /** 包络缓存命中时仍后台准备 PCM（体验优先策略 A）；不阻塞波形。 */

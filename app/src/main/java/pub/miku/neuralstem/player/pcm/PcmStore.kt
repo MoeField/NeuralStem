@@ -145,6 +145,41 @@ class PcmStore(
      * - 正在解码：等待同一任务
      * - 失败：返回 null，调用方回退旧解码路径
      */
+    /**
+     * ★v0.4.4：登记一份**外部已解码**的完整 WAV 为 PCM 缓存。
+     *
+     * 用途：波形提取直接用 [PcmDecodePipeline] 解码一次（同时产出 WAV + 流式包络），
+     * 完成后把 WAV 交给本方法登记 → 播放/分离复用，**避免二次解码**。
+     *
+     * @return 登记后的 artifact；null = 不是完整 WAV（调用方应清理临时文件）。
+     */
+    suspend fun adopt(source: SourceDescriptor, wav: File): PcmArtifact? = mutex.withLock {
+        if (!isCompleteWav(wav)) return@withLock null
+        val key = source.cacheKey
+        val finalFile = fileFor(key)
+        if (wav.absolutePath != finalFile.absolutePath) {
+            if (!wav.renameTo(finalFile)) {
+                runCatching {
+                    wav.copyTo(finalFile, overwrite = true)
+                    wav.delete()
+                }
+            }
+        }
+        if (!finalFile.exists() || finalFile.length() <= 44L) return@withLock null
+        val artifact = PcmArtifact(
+            file = finalFile,
+            sizeBytes = finalFile.length(),
+            createdAtMs = finalFile.lastModified(),
+        )
+        entries[key] = Entry(
+            source = source,
+            state = State.Ready(artifact),
+            lastAccessMs = clock(),
+        )
+        Log.i("PcmStore", "adopt(WF): ${source.displayName} → ${finalFile.name} (${finalFile.length()}B)")
+        artifact
+    }
+
     suspend fun acquire(source: SourceDescriptor): PcmLease? {
         val session = prepare(source) ?: return null
         return session.acquireLease()
