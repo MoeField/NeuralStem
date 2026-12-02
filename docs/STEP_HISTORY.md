@@ -1,3 +1,12 @@
+## v0.4.5（进行中）：波形流式体验三连修
+
+- **加载中跳变**：`resetKey` 去掉 durationMs（duration 从 0→真实值不再重置平滑）；
+  duration 加稳定化（>1s 才更新）；duration 未就绪不画波形（不再拿已解码时长兜底）。
+- **切歌串台**：`PcmDecodePipeline.decode` 加 `selfJob` 取消检查——
+  切歌后旧解码立即停止（此前旧歌 onProgress 继续 emit，把波形叠到新歌上）。
+- **加载颗粒感**：流式 emit 节流 300ms → 100ms。
+- 真机验证：切歌探针 `ready: points=5 complete=false`（取消即止，不再叠波形）。
+
 ## v0.4.5（进行中）：波形流式绘制跳变修复
 
 - 现象：波形加载过程中外环"在跳"——已解码部分先按"已解码时长"铺满整圈，

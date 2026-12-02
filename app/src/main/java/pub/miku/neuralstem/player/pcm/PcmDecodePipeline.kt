@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import pub.miku.neuralstem.player.Media3DecodeBridge
 import pub.miku.neuralstem.player.WaveformData
@@ -43,6 +45,9 @@ class PcmDecodePipeline(
             else -> source.location?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
         }
 
+        // ★v0.4.5：捕获协程 Job——切歌取消后必须**停止解码**，否则旧歌的
+        //   onProgress 仍会继续 emit 波形，叠到新歌上（用户实测：不属于这首歌的波形被叠上来）。
+        val selfJob = currentCoroutineContext()[Job]
         Log.i(TAG, "start ${source.kind} ${source.displayName} size=${source.sizeBytes}")
         var writer: WavWriter? = null
         val env = PcmEnvelopeAccumulator()
@@ -52,6 +57,7 @@ class PcmDecodePipeline(
         var envelope: WaveformData? = null
 
         fun emitProgress() {
+            if (selfJob?.isActive == false) return
             val now = System.currentTimeMillis()
             if (now - lastProgressMs < PROGRESS_THROTTLE_MS) return
             lastProgressMs = now
@@ -61,6 +67,8 @@ class PcmDecodePipeline(
 
         try {
             val complete = Media3DecodeBridge.decodeToPcmStreaming(app, uri) { samples, ch, sr ->
+                // 取消（切歌）→ 返回 false 终止解码循环，避免旧歌波形继续 emit。
+                if (selfJob?.isActive == false) return@decodeToPcmStreaming false
                 if (sr <= 0 || ch <= 0) return@decodeToPcmStreaming true
                 if (writer == null) {
                     sampleRate = sr
@@ -116,6 +124,6 @@ class PcmDecodePipeline(
 
     companion object {
         private const val TAG = "PcmDecode"
-        private const val PROGRESS_THROTTLE_MS = 300L
+        private const val PROGRESS_THROTTLE_MS = 100L
     }
 }

@@ -160,7 +160,7 @@ class WaveformExtractor(
         const val POINTS_PER_SECOND = 50
 
         /** 增量 emit 节流（ms）：避免每块都重组/刷新。 */
-        private const val EMIT_THROTTLE_MS = 300L
+        private const val EMIT_THROTTLE_MS = 100L
 
         /**
          * 从 float PCM 交织数据计算包络。

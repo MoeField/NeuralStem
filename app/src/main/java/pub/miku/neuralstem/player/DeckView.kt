@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,7 +123,11 @@ fun DeckView(
     val progressState = progressFlow.collectAsState()
 
     // ★ 平滑位置：锚点外推 + 重锚突变的逐帧“缓追”（见 SmoothPosition.kt）→ 不卡不跳。
-    //   resetKey = 曲名+时长：切歌/重导入时重置（否则旧歌状态带入新歌 → 波形错乱）。
+    //   resetKey = **仅曲名**：切歌/重导入时重置（否则旧歌状态带入新歌 → 波形错乱）。
+    //
+    //   ★v0.4.5：**不能**把 durationMs 放进 resetKey —— 播放刚开始时 ExoPlayer 的时长
+    //   从 0 → 真实值（还可能抖动），每次变化都会重启 effect、重置 anchorKey，
+    //   下一帧直接对齐锚点 → 波形进度分色"跳一下"（用户实测：加载中在跳）。
     //
     //   ★2026-10-26：**snapOnSeek = false**。
     //   转盘只有“点外环 → seek”（没有拖动过程），
@@ -131,9 +136,22 @@ fun DeckView(
     //   （进度条则相反：那里有拖动参照，平滑反而会先冲高→用 snapOnSeek=true）
     val smoothPos = rememberSmoothPosition(
         anchorFlow,
-        resetKey = songName to progressState.value.durationMs,
+        resetKey = songName,
         snapOnSeek = false,
     )
+
+    // ★v0.4.5：**稳定 duration**（过滤 ExoPlayer 加载初期的 0→真实值 抖动）。
+    //   进度分色 `progress = position/duration`——duration 抖动会让青色分界"跳"。
+    //   只在显著变化（>1s）时更新；0 不覆盖已有值。
+    var stableDurationMs by remember { mutableLongStateOf(0L) }
+    val rawDurationMs = progressState.value.durationMs
+    LaunchedEffect(rawDurationMs) {
+        if (rawDurationMs > 0 &&
+            (stableDurationMs == 0L || abs(rawDurationMs - stableDurationMs) > 1000L)
+        ) {
+            stableDurationMs = rawDurationMs
+        }
+    }
 
     // ★ 每帧失效（驱动连续重绘）；实际位置由平滑值给出（见下方 draw）。
     var frameTick by remember { mutableIntStateOf(0) }
@@ -183,7 +201,7 @@ fun DeckView(
             @Suppress("UNUSED_EXPRESSION")
             frameTick   // 读一下 → 每帧失效（驱动连续重绘）
             // ★ 位置：由 rememberSmoothPosition（锚点外推 + 缓追）给出 → 不卡不跳。
-            val durationMs = progressState.value.durationMs
+            val durationMs = stableDurationMs
             val positionMs = if (smoothPos.value > 0f) {
                 smoothPos.value.toLong()
             } else {
