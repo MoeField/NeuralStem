@@ -3,6 +3,7 @@ package pub.miku.neuralstem.player
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import pub.miku.neuralstem.devtools.EdgeProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,7 @@ class WaveformExtractor(
                     }
                     is AudioSource.WavFile -> null
                 }
+                EdgeProbe.log("WF", "start: ${describe(source)}")
                 if (cached != null) {
                     Log.i(TAG, "waveform(cache hit): points=${cached.pointCount}, dur=${cached.durationMs}ms")
                     _waveform.value = cached
@@ -118,6 +120,7 @@ class WaveformExtractor(
                     TAG,
                     "waveform ready: points=${result.data.pointCount}, dur=${result.data.durationMs}ms complete=${result.complete}",
                 )
+                EdgeProbe.log("WF", "ready: points=${result.data.pointCount} complete=${result.complete}")
                 // ★ 空包络（0 点）不要推给 UI：那会画出一道空白坐标轴，
                 //   比“没有波形”更让人困惑（用户会以为波形成了直线）。
                 _waveform.value = result.data.takeIf { it.pointCount > 0 }
@@ -138,6 +141,7 @@ class WaveformExtractor(
                 if (t is CancellationException) throw t
                 // ★ 日志带上源类型 + 标识：下次一眼能定位是 ncm/content/file 哪个挂的。
                 Log.e(TAG, "waveform extraction failed: ${describe(source)}", t)
+                EdgeProbe.log("WF", "FAIL: ${describe(source)} → ${t.javaClass.simpleName}: ${t.message}")
                 _waveform.value = null
             }
         }
@@ -242,48 +246,15 @@ class WaveformExtractor(
         source: AudioSource.MediaUri,
         selfJob: Job?,
     ): ExtractResult {
-        val ctx = contextProvider()
-        val descriptor = PcmSourceFactory.fromMediaUri(ctx, source.uri, source.label)
-        if (descriptor?.pcmCacheable == true) {
-            val store = PcmStoreProvider.get(ctx)
-            val session = store.prepare(descriptor)
-            if (session != null) {
-                var latest: WaveformData? = null
-                val progressJob = scope.launch {
-                    session.progress.collect { p ->
-                        p.envelope?.let {
-                            latest = it
-                            _waveform.value = it
-                        }
-                    }
-                }
-                val artifact = try {
-                    session.await()
-                } finally {
-                    progressJob.cancel()
-                }
-                if (artifact != null) {
-                    val cachedEnvelope = latest
-                    val final = if (cachedEnvelope != null &&
-                        cachedEnvelope.totalFrames == artifact.totalFrames
-                    ) {
-                        cachedEnvelope
-                    } else {
-                        extractFromWav(artifact.file)
-                    }
-                    if (final.pointCount > 0) {
-                        Log.i(
-                            TAG,
-                            "waveform(pcm reusable): points=${final.pointCount}, dur=${final.durationMs}ms",
-                        )
-                        _waveform.value = final
-                        return ExtractResult(final, complete = true)
-                    }
-                }
-                Log.w(TAG, "PCM 准备失败，回退独立解码：${source.uri}")
-            }
-        }
-        return extractFromExtractor(source, selfJob)
+        // ★v0.4.4：**流式优先**（回归 0.2.x 体验）。
+        //
+        // 旧实现优先走 PCM 复用路径：先整曲解码成 PCM 文件（4-5 分钟歌要 10+ 秒），
+        // 期间 progress 虽有增量 envelope，但用户观感仍是"波形要等十几秒"。
+        // 现在：先流式解码出波形（~1s 内出开头、边播边铺满），PCM 准备放后台并行，
+        // 供后续播放复用（不阻塞波形）。
+        val result = extractFromExtractor(source, selfJob)
+        if (result.complete) predecodePcm(source)
+        return result
     }
 
     /** 包络缓存命中时仍后台准备 PCM（体验优先策略 A）；不阻塞波形。 */
