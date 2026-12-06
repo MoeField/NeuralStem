@@ -1,6 +1,6 @@
 # 审计整改状态与计划
 
-> 基线：**v0.3.0 (300)**，tag `v0.3.0`，HEAD 以 `git log` 为准。  
+> 基线：**v0.4.3 (403)**（最新 tag），HEAD 有 8 个未发版提交（波形流式优化），以 `git log` 为准。  
 > 本文是**整改看板**；不变量见 [ARCHITECTURE.md](ARCHITECTURE.md)，发布历史见 [STEP_HISTORY.md](STEP_HISTORY.md)，
 > 结构重构计划见 [V0.3.0_PLAN.md](V0.3.0_PLAN.md)。
 
@@ -9,8 +9,8 @@
 - **v0.2.60 REVIEW 的全部发现已闭环**：2 条 P1（P1-A 缓存命中导出、P1-B tracks 竞态）+ 20 条 P2，
   其中 P2-16 复核后**有意保留**（NCM 构建需要 READ），P2-12 为注释明示的固有限制。
 - **NEED-CONFIRM 5 项全部有结论**：1/2 关闭、3 发现并修复（SeparationService 常驻前台）、4 确认、5 真机验证。
-- 普通 JVM **519/0**（T1/T2 补充测试后）；`lintVitalRelease`、`with_ncm` 编译、APK 无 AVS3 断言均在 CI。
-- 当前稳定基线 **v0.3.0**；下一阶段（v0.3.1+）只做**结构拆分**，见 §6。
+- 普通 JVM **529/0**；`lintVitalRelease`、`with_ncm` 编译、APK 无 AVS3 断言均在 CI。
+- 当前稳定基线 **v0.4.3**；下一阶段继续结构拆分（见 [V0.3.1_PLAN.md](V0.3.1_PLAN.md)）与波形流式优化。
 
 ### 验证等级
 
@@ -100,7 +100,7 @@
 
 ## 3. 仍开放（非阻塞，排入 v0.3.x）
 
-- **God class**：`PlaybackService` 838 行（Step 1 已抽 `EqHost`，原 896）、`PlayerViewModel` 2529 行、`MainActivity` 1944 行、`SeparationRepository` 1420 行、`SeparationScreen` 881 行。
+- **God class**：`PlayerViewModel` 2608 行、`MainActivity` 1945 行、`SeparationRepository` 1420 行、`SeparationScreen` 881 行；`PlaybackService` 已拆到 **490 行**（v0.3.1）。
   计划见 [V0.3.0_PLAN.md](V0.3.0_PLAN.md)：v0.3.0 已完成 AudioSink；v0.3.1+ 拆命令处理层 → PlayerViewModel。
 - **P2-12**：AVS3 输出越界校验仍是“事后”的（第三方 decode 接口无容量参数）。
 - **仪器测试缺口**：`SeparationDomain`/SAF 的 Android 路径没有 CI 仪器测试。
