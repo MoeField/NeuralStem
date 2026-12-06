@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -156,5 +157,61 @@ class PcmStoreAdoptRaceTest {
         val ready = store.prepare(source())!!.await()
         assertNotNull("adopt 后 prepare 应命中", ready)
         assertEquals(adopted.file, ready!!.file)
+    }
+}
+
+/** 追加：adopt 与"正在进行的 Decoding"在**失败路径**上的时序（session 不得挂起）。 */
+class PcmStoreAdoptFailRaceTest {
+    private lateinit var cacheDir: File
+    private lateinit var scope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        cacheDir = Files.createTempDirectory("pcm-adopt-fail-race").toFile()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        cacheDir.deleteRecursively()
+    }
+
+    private fun source(key: String = "fail-race-1") = SourceDescriptor(
+        cacheKey = key,
+        displayName = key,
+        kind = SourceDescriptor.Kind.LOCAL_FILE,
+        sizeBytes = 100,
+        lastModifiedMs = 1L,
+    )
+
+    private fun writeWav(dir: File, name: String = "w.wav"): File {
+        val f = File(dir, name)
+        WavWriter(f, 2, 44_100).use { it.append(FloatArray(4096)) }
+        return f
+    }
+
+    @Test
+    fun adopt_during_decoding_failure_ends_session_without_hang() = runBlocking {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseDecode = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val store = PcmStore(
+            cacheDir, scope,
+            PcmStore.PcmDecoder { _, _, _ ->
+                started.complete(Unit)
+                releaseDecode.await()   // 卡在"解码中"
+                null                    // 然后解码失败
+            },
+        )
+        val session = store.prepare(source())!!
+        started.await()
+        val adopted = store.adopt(source(), writeWav(File(cacheDir, "adopt-src").apply { mkdirs() }))
+        assertNotNull("adopt 应成功登记", adopted)
+
+        releaseDecode.complete(Unit)
+        // 关键：旧解码失败后，prepare 发出的 session 必须结束（返回 null），不能永久挂起。
+        val result = withTimeout(2_000) { session.await() }
+        assertNull(result)
+        assertTrue("adopt 文件必须仍在", adopted!!.file.exists())
     }
 }

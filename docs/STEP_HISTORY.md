@@ -1,3 +1,13 @@
+## v0.4.6（进行中）：fail() 挂起 + rename 覆盖窗口
+
+- 审查发现（同源）：`fail()` 从 `entries` 反查 `Decoding` 拿 session；若 entry 已被
+  `adopt()` 换成 `Ready`，直接 return → **session 永久挂起**（`acquireLease` 裸 `await`，
+  分离流程卡死）。修：`fail(session, ...)` 直接传 session，无论 entry 状态都 `session.fail()`。
+- 顺带把"entry 是否仍 Decoding"的判断提到 `rename` 之前：旧解码器不再覆盖 adopt 登记的文件
+  （避免白解一遍 / 坏文件覆盖好文件）。
+- 新增 `PcmStoreAdoptFailRaceTest`（解码中 adopt → 解码失败 → session 在 2s 内返回 null，
+  不挂起；adopt 文件仍在）。JVM **534/0**。
+
 ## v0.4.6（进行中）：adopt 与 Decoding 时序修复
 
 - 审查发现（真问题）：`adopt()` 会把正在 `Decoding` 的 entry 直接换成 `Ready`；

@@ -319,7 +319,14 @@ class PcmStore(
                 )
             }
             if (decoded == null || !temp.exists() || temp.length() <= 0L) {
-                fail(source, temp, "decoder returned incomplete output")
+                fail(session, source, temp, "decoder returned incomplete output")
+                return
+            }
+            // ★v0.4.6：若 entry 已被 adopt() 替换（不再是 Decoding），**不要 rename**——
+            //   否则旧解码结果会覆盖 adopt 刚登记的文件（白解一遍，甚至换成坏文件）。
+            val stillDecoding = mutex.withLock { entries[key]?.state is State.Decoding }
+            if (!stillDecoding) {
+                fail(session, source, temp, "cache entry replaced")
                 return
             }
             // 从 rename 到 Ready 发布之间，clearUnpinned 可能扫描到 finalFile；
@@ -327,11 +334,11 @@ class PcmStore(
             mutex.withLock { activeTemps.add(finalFile) }
             if (!temp.renameTo(finalFile)) {
                 // same-directory rename should succeed; fallback copy is intentionally avoided
-                fail(source, temp, "rename failed")
+                fail(session, source, temp, "rename failed")
                 return
             }
             if (!isCompleteWav(finalFile)) {
-                fail(source, temp, "decoded WAV invalid")
+                fail(session, source, temp, "decoded WAV invalid")
                 return
             }
             val artifact = decoded.copy(
@@ -362,7 +369,7 @@ class PcmStore(
                 session.fail("cache entry replaced")
             }
         } catch (t: Throwable) {
-            fail(source, temp, t.message ?: t::class.java.simpleName)
+            fail(session, source, temp, t.message ?: t::class.java.simpleName)
         } finally {
             mutex.withLock {
                 activeTemps.remove(temp)
@@ -371,18 +378,24 @@ class PcmStore(
         }
     }
 
-    private suspend fun fail(source: SourceDescriptor, temp: File, message: String) {
+    private suspend fun fail(
+        session: PcmSession,
+        source: SourceDescriptor,
+        temp: File,
+        message: String,
+    ) {
         runCatching { temp.delete() }
-        val key = source.cacheKey
-        var sessionToFail: PcmSession? = null
         mutex.withLock {
-            val e = entries[key] ?: return@withLock
-            val s = e.state as? State.Decoding ?: return@withLock
-            e.state = State.Failed(message)
-            e.waiters = 0
-            sessionToFail = s.session
+            val e = entries[source.cacheKey]
+            if (e?.state is State.Decoding) {
+                e.state = State.Failed(message)
+                e.waiters = 0
+            }
         }
-        sessionToFail?.fail(message)
+        // ★v0.4.6：**本 session 必须结束**——即使 entry 已被 adopt() 换成 Ready。
+        //   旧实现从 entries 反查 Decoding，entry 被替换后直接 return，
+        //   session 永久挂起 → acquireLease 裸 await 卡死分离流程。
+        session.fail(message)
     }
 
     private suspend fun release(key: String) {
