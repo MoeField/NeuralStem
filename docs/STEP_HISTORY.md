@@ -1,3 +1,13 @@
+## v0.4.5（进行中）：PcmStore.adopt 加固 + 测试
+
+- 审查发现 `adopt`（波形一次解码的新缓存入口）三个缺口，已修：
+  1. **copy 回退后复检**：rename 失败走 copy 时，copy 后必须再 `isCompleteWav`，
+     否则部分写入会被登记为 Ready → 播放/分离读到坏 PCM。
+  2. **copy/rename 失败返回 null**（不再静默吞掉）。
+  3. `WaveformExtractor` 校验 adopt 返回值（失败仅日志，波形不受影响）。
+- 新增 `PcmStoreAdoptTest`（3 条）：完整 WAV 登记后缓存命中、垃圾字节拒绝、
+  重复 adopt 覆盖后仍可命中。JVM **532/0**。
+
 ## v0.4.5（进行中）：波形流式体验三连修
 
 - **加载中跳变**：`resetKey` 去掉 durationMs（duration 从 0→真实值不再重置平滑）；

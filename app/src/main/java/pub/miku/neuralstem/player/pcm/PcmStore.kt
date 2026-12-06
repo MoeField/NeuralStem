@@ -154,18 +154,31 @@ class PcmStore(
      * @return 登记后的 artifact；null = 不是完整 WAV（调用方应清理临时文件）。
      */
     suspend fun adopt(source: SourceDescriptor, wav: File): PcmArtifact? = mutex.withLock {
-        if (!isCompleteWav(wav)) return@withLock null
+        if (!isCompleteWav(wav)) {
+            Log.w("PcmStore", "adopt 拒绝（不是完整 WAV）：${wav.name}")
+            return@withLock null
+        }
         val key = source.cacheKey
         val finalFile = fileFor(key)
         if (wav.absolutePath != finalFile.absolutePath) {
             if (!wav.renameTo(finalFile)) {
-                runCatching {
+                // rename 失败（跨文件系统等）→ copy 回退；**copy 后必须复检**，
+                // 否则部分写入会被当成 Ready 登记 → 播放/分离读到坏 PCM。
+                val copied = runCatching {
                     wav.copyTo(finalFile, overwrite = true)
                     wav.delete()
+                }.isSuccess
+                if (!copied) {
+                    Log.w("PcmStore", "adopt copy 失败：${wav.name}")
+                    return@withLock null
                 }
             }
         }
-        if (!finalFile.exists() || finalFile.length() <= 44L) return@withLock null
+        if (!isCompleteWav(finalFile)) {
+            Log.w("PcmStore", "adopt 复检失败（目标 WAV 不完整）：${finalFile.name}")
+            finalFile.delete()
+            return@withLock null
+        }
         val artifact = PcmArtifact(
             file = finalFile,
             sizeBytes = finalFile.length(),

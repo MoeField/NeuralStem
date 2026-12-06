@@ -275,7 +275,10 @@ class WaveformExtractor(
                 val data = last?.takeIf { it.pointCount > 0 } ?: extractFromWav(artifact.file)
                 if (data.pointCount > 0) {
                     _waveform.value = data
-                    PcmStoreProvider.get(ctx).adopt(descriptor, artifact.file)
+                    val adopted = PcmStoreProvider.get(ctx).adopt(descriptor, artifact.file)
+                    if (adopted == null) {
+                        Log.w(TAG, "波形已出，但 PCM 登记失败（下次播放会重新解码）：${source.uri}")
+                    }
                     Log.i(TAG, "waveform(pcm once): points=${data.pointCount}, dur=${data.durationMs}ms")
                     return ExtractResult(data, complete = true)
                 }
