@@ -278,6 +278,8 @@ class WaveformExtractor(
                     val adopted = PcmStoreProvider.get(ctx).adopt(descriptor, artifact.file)
                     if (adopted == null) {
                         Log.w(TAG, "波形已出，但 PCM 登记失败（下次播放会重新解码）：${source.uri}")
+                        // adopt 已拒绝/未消费临时 WAV → 由调用方清理（见 adopt KDoc）。
+                        runCatching { artifact.file.delete() }
                     }
                     Log.i(TAG, "waveform(pcm once): points=${data.pointCount}, dur=${data.durationMs}ms")
                     return ExtractResult(data, complete = true)

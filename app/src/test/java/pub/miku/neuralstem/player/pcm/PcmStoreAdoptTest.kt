@@ -97,3 +97,64 @@ class PcmStoreAdoptTest {
         assertNotNull(ready)
     }
 }
+
+/** 追加：adopt 与"正在进行的 Decoding"的时序回归（审查发现的真问题）。 */
+class PcmStoreAdoptRaceTest {
+    private lateinit var cacheDir: File
+    private lateinit var scope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        cacheDir = Files.createTempDirectory("pcm-adopt-race").toFile()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        cacheDir.deleteRecursively()
+    }
+
+    private fun source(key: String = "race-1") = SourceDescriptor(
+        cacheKey = key,
+        displayName = key,
+        kind = SourceDescriptor.Kind.LOCAL_FILE,
+        sizeBytes = 100,
+        lastModifiedMs = 1L,
+    )
+
+    private fun writeWav(dir: File, name: String = "w.wav"): File {
+        val f = File(dir, name)
+        WavWriter(f, 2, 44_100).use { it.append(FloatArray(4096)) }
+        return f
+    }
+
+    @Test
+    fun adopt_during_decoding_keeps_adopted_file() = runBlocking {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseDecode = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val store = PcmStore(
+            cacheDir, scope,
+            PcmStore.PcmDecoder { _, output, _ ->
+                started.complete(Unit)
+                releaseDecode.await()   // 卡在"解码中"
+                WavWriter(output, 2, 44_100).use { it.append(FloatArray(2048)) }
+                PcmArtifact(output, output.length(), 1L, 44_100, 2, 1024L)
+            },
+        )
+        val session = store.prepare(source())!!
+        started.await()          // 确认已进入 Decoding
+        val src = writeWav(File(cacheDir, "adopt-src").apply { mkdirs() })
+        val adopted = store.adopt(source(), src)
+        assertNotNull("adopt 应成功登记", adopted)
+
+        releaseDecode.complete(Unit)
+        session.await()          // 旧解码结束（session 可能 fail，不抛异常）
+
+        // 关键断言：adopt 登记的文件不能被旧解码器删掉。
+        assertTrue("adopt 文件必须仍在", adopted!!.file.exists())
+        val ready = store.prepare(source())!!.await()
+        assertNotNull("adopt 后 prepare 应命中", ready)
+        assertEquals(adopted.file, ready!!.file)
+    }
+}

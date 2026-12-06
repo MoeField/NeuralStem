@@ -1,3 +1,13 @@
+## v0.4.6（进行中）：adopt 与 Decoding 时序修复
+
+- 审查发现（真问题）：`adopt()` 会把正在 `Decoding` 的 entry 直接换成 `Ready`；
+  旧解码器完成后走 `shouldPublish=false` 分支**无条件删除 finalFile**，
+  删掉的正是 adopt 刚登记的文件 → Ready 指向不存在文件、白解一遍。
+- 修：`shouldPublish=false` 时若当前 entry 已是 Ready 且指向**同一 finalFile** 则不删。
+- 顺带：adopt 失败时调用方清理临时 WAV（此前留几十 MB）；copy 回退失败时删半截 finalFile。
+- 新增 `PcmStoreAdoptRaceTest`（挂起 decoder → 解码中 adopt → 放行 → 断言 adopt 文件仍
+  存在且 prepare 命中）。JVM **533/0**。
+
 ## v0.4.5：PcmStore.adopt 加固 + 测试
 
 - 审查发现 `adopt`（波形一次解码的新缓存入口）三个缺口，已修：

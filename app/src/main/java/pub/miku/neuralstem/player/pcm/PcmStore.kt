@@ -170,6 +170,7 @@ class PcmStore(
                 }.isSuccess
                 if (!copied) {
                     Log.w("PcmStore", "adopt copy 失败：${wav.name}")
+                    finalFile.delete()   // 清掉 copy 半截文件（避免占容量/计数）
                     return@withLock null
                 }
             }
@@ -349,7 +350,15 @@ class PcmStore(
                 session.complete(artifact)
                 trim()
             } else {
-                runCatching { finalFile.delete() }
+                // ★v0.4.5：entry 可能已被 adopt() 换成 Ready（同一首歌的波形解码
+                //   刚登记了 PCM）。若当前 Ready 正指向**同一个 finalFile**，
+                //   不要删——否则会留下指向不存在文件的 Ready（下次 prepare 才自愈）。
+                val adoptOwned = mutex.withLock {
+                    val e = entries[key] ?: return@withLock false
+                    val ready = e.state as? State.Ready ?: return@withLock false
+                    ready.artifact.file.absolutePath == finalFile.absolutePath
+                }
+                if (!adoptOwned) runCatching { finalFile.delete() }
                 session.fail("cache entry replaced")
             }
         } catch (t: Throwable) {
