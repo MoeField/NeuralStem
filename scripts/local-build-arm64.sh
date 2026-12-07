@@ -147,9 +147,7 @@ if [[ ! -d "$SDK_DIR/build-tools/$AGP_DEFAULT_BUILD_TOOLS" ]]; then
 fi
 
 # 许可证：AGP 只检查文件存在，内容用官方 hash。
-for h in 24333f8a63b6825ea9c5514f83c2829b004d1fee; do
-  echo "$h" > "$SDK_DIR/licenses/android-sdk-license"
-done
+echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_DIR/licenses/android-sdk-license"
 
 # ------------------------------------------------- 3. aapt2（ARM64 上走 qemu）
 log "准备 aapt2"
