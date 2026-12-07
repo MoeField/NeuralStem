@@ -40,6 +40,32 @@ unset ANDROID_PREFS_ROOT     # AGP 9.x 下避免与 ANDROID_USER_HOME 冲突
 
 模型不在仓库里：运行 App → **设置 → 模型库** 下载 Spleeter/UVR 模型。没有模型时播放、EQ、波形仍可用，分离页会提示缺模型。
 
+### ARM64 Linux（无官方工具链）
+
+Google 的 Android 构建链在 ARM64 Linux 上是残缺的，直接 `./gradlew test` 会在四处卡住。
+`scripts/local-build-arm64.sh` 把这些绕法固化下来（换镜像 + qemu 跑 aapt2 + 手写 SDK 元数据），
+目标只是**跑通 JVM 单测**：
+
+```bash
+./scripts/local-build-arm64.sh              # 准备环境并跑 :app:testDebugUnitTest
+./scripts/local-build-arm64.sh --skip-tests # 只准备环境
+```
+
+四个坑（改工具链时注意）：
+
+1. **aapt2 只有 x86-64**：`build-tools_r37_linux.zip` 里的 aapt2/aidl 是 x86-64 ELF，Maven 上也没有
+   linux-arm64 classifier → 必须用 `qemu-user` + amd64 sysroot，并通过
+   `android.aapt2FromMavenOverride` 指过去。
+2. **dl.google.com 不可达**时，SDK 走 腾讯云 `AndroidSDK` 镜像；但镜像里的 SDK zip **不含
+   `package.xml`**，要靠脚本按 `repo-common-02.xsd`/`sdk-repository-02.xsd` 生成
+   （`xsi:type` 是 `platformDetailsType`，带 `Type` 后缀）。
+3. AGP 配置阶段会尝试拉 SDK 仓库清单，网络受限时会**干等约 10 分钟** →
+   `android.builder.sdkDownload=false`。
+4. AGP 默认要 **build-tools 36.0.0** 与 NDK 目录存在（JVM 单测并不编 native）→ 脚本补齐
+   36.0.0 与 NDK 占位目录。
+
+> `assembleDebug` 需要真 NDK/CMake，脚本不覆盖。
+
 ### 可选 AVS3 / NCM
 
 AVS3-P3 参考实现受 UWA 政策限制，**不随仓库分发**，release APK 也不包含 `libAVS3AudioDec.so` / `libVMFPlatForm.so`。默认构建不依赖它：
