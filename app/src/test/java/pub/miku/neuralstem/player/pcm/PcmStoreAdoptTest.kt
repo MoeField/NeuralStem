@@ -150,7 +150,10 @@ class PcmStoreAdoptRaceTest {
         assertNotNull("adopt 应成功登记", adopted)
 
         releaseDecode.complete(Unit)
-        session.await()          // 旧解码结束（session 可能 fail，不抛异常）
+        // ★v0.4.6：必须带超时。若 `fail()` 回归成"从 entries 反查 session"，此时 entry
+        //   已被 adopt 换成 Ready → session 永不完成 → 裸 await 会挂死整个套件
+        //   （CI 表现为 45 分钟 job 超时，而不是一条红）。
+        assertNull(withTimeout(2_000) { session.await() })
 
         // 关键断言：adopt 登记的文件不能被旧解码器删掉。
         assertTrue("adopt 文件必须仍在", adopted!!.file.exists())
