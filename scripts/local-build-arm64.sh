@@ -94,12 +94,21 @@ else
   sudo apt-get update -qq
   sudo apt-get install -y --no-install-recommends openjdk-21-jdk-headless
 fi
-export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
-echo "JAVA_HOME=$JAVA_HOME"
+# runner 的 PATH 上常是镜像自带的旧 JDK（如 temurin-17），装了 21 也不会自动生效。
+# 显式挑 /usr/lib/jvm 下最高的 21，并把它的 bin 放到 PATH 前面。
+jdk_candidate="$(ls -d /usr/lib/jvm/java-21-openjdk-* 2>/dev/null | sort -V | tail -1 || true)"
+if [[ -n "$jdk_candidate" && -x "$jdk_candidate/bin/java" ]]; then
+  export JAVA_HOME="$jdk_candidate"
+else
+  export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
+fi
+export PATH="$JAVA_HOME/bin:$PATH"
+echo "JAVA_HOME=$JAVA_HOME ($("$JAVA_HOME/bin/java" -version 2>&1 | head -1))"
 
 # ------------------------------------------------------- 2. Android SDK 平台
 log "准备 Android SDK：platforms;$PLATFORM_PKG_DIR + build-tools;$BUILD_TOOLS（镜像 $SDK_MIRROR）"
 ensure_dir "$SDK_DIR"
+mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" "$SDK_DIR/licenses" "$SDK_DIR/ndk"
 
 if [[ ! -f "$SDK_DIR/platforms/$PLATFORM_PKG_DIR/android.jar" ]]; then
   tmp="$(mktemp -d)"
@@ -178,7 +187,15 @@ else
     echo "取 amd64 运行时库（libc6 / libstdc++6 / libgcc-s1 / zlib1g）..."
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
-    curl -fsSL -o "$work/Packages.gz" "$UBUNTU_MIRROR/dists/$UBUNTU_SUITE/main/binary-amd64/Packages.gz"
+    UBUNTU_BASE=""
+    for base in "$UBUNTU_MIRROR" "http://archive.ubuntu.com/ubuntu"; do
+      if curl -fsSL --connect-timeout 10 -o "$work/Packages.gz" \
+           "$base/dists/$UBUNTU_SUITE/main/binary-amd64/Packages.gz"; then
+        UBUNTU_BASE="$base"; break
+      fi
+    done
+    [[ -n "$UBUNTU_BASE" ]] || die "所有 Ubuntu 镜像都取不到 amd64 Packages"
+    echo "amd64 包索引来自：$UBUNTU_BASE"
     gunzip -f "$work/Packages.gz"
     python3 - "$work/Packages" <<'PY' > "$work/urls.txt"
 import re, sys
@@ -193,7 +210,7 @@ PY
     # universe 里可能有依赖，主包在 main；逐个下（缺失的忽略）。
     while read -r path; do
       [[ -n "$path" ]] || continue
-      curl -fsSL -o "$work/$(basename "$path")" "$UBUNTU_MIRROR/$path" || warn "下载失败：$path"
+      curl -fsSL -o "$work/$(basename "$path")" "$UBUNTU_BASE/$path" || warn "下载失败：$path"
     done < "$work/urls.txt"
     for d in "$work"/*.deb; do
       [[ -f "$d" ]] && dpkg-deb -x "$d" "$SYSROOT"
@@ -262,10 +279,18 @@ fi
 # ------------------------------------------------------ 5. ~/.gradle 配置
 log "写 ~/.gradle 配置（镜像 + aapt2 override + 关闭 SDK 自动下载）"
 mkdir -p "$HOME/.gradle/init.d"
+if curl -fsS -m 5 -o /dev/null 2>/dev/null "https://dl.google.com/android/repository/repository2-1.xml"; then
+  GOOGLE_REACHABLE=1
+  echo "dl.google.com 可达 → 保留原仓库，仅追加镜像兜底"
+else
+  GOOGLE_REACHABLE=0
+  echo "dl.google.com 不可达 → 依赖仓库改用镜像"
+fi
+
 {
   cat <<'EOF'
 // 由 NeuralStem scripts/local-build-arm64.sh 生成。
-// 作用：dl.google.com 不可达时，把插件/依赖仓库换成阿里云镜像。
+// dl.google.com 不可达时，把插件/依赖仓库换成镜像；可达时只追加兜底。
 def MIRRORS = [
 EOF
   for u in "${MAVEN_MIRRORS[@]}"; do echo "    '$u',"; done
@@ -277,7 +302,13 @@ beforeSettings { settings ->
     }
 }
 settingsEvaluated { settings ->
+EOF
+  if [[ "$GOOGLE_REACHABLE" == "0" ]]; then
+    cat <<'EOF'
     settings.dependencyResolutionManagement.repositories.clear()
+EOF
+  fi
+  cat <<'EOF'
     MIRRORS.each { u ->
         settings.dependencyResolutionManagement.repositories.maven { url = uri(u) }
     }
