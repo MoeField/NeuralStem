@@ -69,6 +69,15 @@ for arg in "$@"; do
 done
 
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+# CI runner 上 /opt 属于 root；必要时用 sudo 建目录并交还当前用户。
+ensure_dir() {
+  local d="$1"
+  if mkdir -p "$d" 2>/dev/null && [[ -w "$d" ]]; then return 0; fi
+  echo "需要 sudo 创建/授权目录：$d"
+  sudo mkdir -p "$d"
+  sudo chown -R "$(id -u):$(id -g)" "$d"
+  [[ -w "$d" ]] || die "无法写入 $d"
+}
 warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*" >&2; }
 die() { printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
@@ -90,7 +99,7 @@ echo "JAVA_HOME=$JAVA_HOME"
 
 # ------------------------------------------------------- 2. Android SDK 平台
 log "准备 Android SDK：platforms;$PLATFORM_PKG_DIR + build-tools;$BUILD_TOOLS（镜像 $SDK_MIRROR）"
-mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" "$SDK_DIR/licenses"
+ensure_dir "$SDK_DIR"
 
 if [[ ! -f "$SDK_DIR/platforms/$PLATFORM_PKG_DIR/android.jar" ]]; then
   tmp="$(mktemp -d)"
@@ -164,6 +173,7 @@ else
   command -v qemu-x86_64 >/dev/null || sudo apt-get install -y --no-install-recommends qemu-user
 
   SYSROOT="$PREFIX/amd64"
+  ensure_dir "$SYSROOT"
   if [[ ! -f "$SYSROOT/lib64/ld-linux-x86-64.so.2" ]]; then
     echo "取 amd64 运行时库（libc6 / libstdc++6 / libgcc-s1 / zlib1g）..."
     work="$(mktemp -d)"
@@ -185,7 +195,6 @@ PY
       [[ -n "$path" ]] || continue
       curl -fsSL -o "$work/$(basename "$path")" "$UBUNTU_MIRROR/$path" || warn "下载失败：$path"
     done < "$work/urls.txt"
-    mkdir -p "$SYSROOT"
     for d in "$work"/*.deb; do
       [[ -f "$d" ]] && dpkg-deb -x "$d" "$SYSROOT"
     done
