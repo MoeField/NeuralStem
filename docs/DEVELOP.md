@@ -176,6 +176,19 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-arm64-v8a-relea
 
 推送 `vX.Y.Z` tag 后 CI 会跑单测并上传 Release APK。
 
+### CI 结构（两条 runner）
+
+`.github/workflows/android-ci.yml` 有三个 job：
+
+| job | runner | 做什么 | 挡发布吗 |
+|---|---|---|---|
+| `unit-test` | `ubuntu-latest`（x86_64） | JVM 单测、lint、`with_ncm` 编译、androidTest 编译、lintVital | **是**（`build-apk` 依赖它） |
+| `unit-test-arm64` | `ubuntu-24.04-arm` | 用 `scripts/local-build-arm64.sh` 从零搭 ARM64 环境跑单测 | 否（并行，红只告警） |
+| `build-apk` | `ubuntu-latest` | tag 构建 APK + Release | — |
+
+ARM job 的意义：脚本依赖的镜像地址、SDK 包名、`package.xml` schema、qemu 路径都会随上游腐化，
+只有在真实 ARM64 runner 上从零跑一遍才作数。公开仓库的 ARM runner 免费，单次约 4 分钟。
+
 ### F-Droid 自建源自动发布
 
 Android CI 在 `v*` tag 上构建成功并发布 Release 后，`.github/workflows/fdroid-publish.yml` 会自动：
