@@ -1,0 +1,101 @@
+\documentclass[border=2pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\definecolor{accent}{HTML}{1F3A5F}
+\definecolor{accent2}{HTML}{3E6B94}
+\definecolor{soft}{HTML}{EDF2F7}
+\definecolor{soft2}{HTML}{F7F9FB}
+\begin{document}
+\begin{tikzpicture}[
+  node distance=8mm,
+  >={Stealth[length=2.4mm]},
+  layer/.style={draw=accent2, rounded corners=2pt, fill=soft, draw opacity=0.9,
+                text width=10.4cm, inner sep=4pt, align=left,
+                font=\small, text=black!88},
+  title/.style={font=\small\bfseries, text=accent},
+  body/.style={font=\footnotesize, text=black!80},
+  flow/.style={->, draw=accent2, line width=0.5pt},
+  lab/.style={font=\scriptsize, text=black!65, inner sep=2pt, fill=white, draw=white},
+  side/.style={draw=black!25, rounded corners=1.5pt, fill=soft2,
+               text width=3.4cm, inner sep=3.5pt, align=left, font=\scriptsize}
+]
+
+% --- 1. Presentation ---------------------------------------------------
+\node[layer] (ui) {
+  \textbf{UI layer} \textnormal{\scriptsize — Jetpack Compose}\\[1pt]
+  \footnotesize AppShell · PlayerScreen · SeparationScreen · MixScreen\\
+  \footnotesize DeckView (Canvas waveform) · PlaylistScreen · SettingsScreen\\[2pt]
+  \footnotesize\textit{PlayerViewModel · PlaylistViewModel · SpikeViewModel}
+};
+
+% --- 2. Domain ---------------------------------------------------------
+\node[layer, below=of ui] (domain) {
+  \textbf{Domain layer}\\[1pt]
+  \footnotesize SeparationDomain \textnormal{\scriptsize(single actor + pure reducer)}\\
+  \footnotesize SeparationRepository \textnormal{\scriptsize(decode · separate · cache)}\\
+  \footnotesize EdgeSeparationSession \textnormal{\scriptsize(ring buffer · watermark · gate)}\\
+  \footnotesize PlaybackSession \textnormal{\scriptsize(queue · mode · tracks)}
+};
+
+% --- 3. Service --------------------------------------------------------
+\node[layer, below=of domain] (service) {
+  \textbf{Service layer} \textnormal{\scriptsize — PlaybackService (MediaSessionService)}\\[1pt]
+  \footnotesize PlayerCommandHandler \textnormal{\scriptsize(UID-gated commands)} \quad
+  MultiTrackCoordinator \textnormal{\scriptsize(serial IO)}\\
+  \footnotesize EqHost \textnormal{\scriptsize(attach/retry)} \quad
+  SnapshotPublisher \textnormal{\scriptsize(200 ms extras)}\\
+  \footnotesize MultiTrackController $\rightarrow$ StemMixer
+  \textnormal{\scriptsize(one AudioTrack, one render thread)} $\rightarrow$ AudioSink
+};
+
+% --- 4. Platform -------------------------------------------------------
+\node[layer, below=of service, fill=soft2] (platform) {
+  \textbf{Android platform}\\[1pt]
+  \footnotesize AudioTrack · MediaCodec (Media3) · MediaSession · AudioEffect\\
+  \footnotesize Storage Access Framework · MediaStore · Notifications
+};
+
+% --- side column -------------------------------------------------------
+\node[side, right=5mm of ui] (persist) {
+  \textbf{Persistence}\\[1pt]
+  playlists.json\\
+  pcm-cache/ + leases\\
+  RangeManifest.json\\
+  waveform cache\\
+  SharedPreferences
+};
+\node[side, right=5mm of domain] (native) {
+  \textbf{Native (JNI)}\\[1pt]
+  sherpa-onnx C API\\
+  ONNX Runtime 1.22\\
+  Rubber Band (opt.)\\
+  AVS3 bridge (opt.)
+};
+\node[side, right=5mm of service] (media) {
+  \textbf{Media surface}\\[1pt]
+  MediaSession\\
+  foreground service\\
+  notification / lockscreen\\
+  audio focus
+};
+\node[side, right=5mm of platform] (device) {
+  \textbf{Device}\\[1pt]
+  speaker / headset\\
+  CPU + thermals
+};
+
+% --- flows -------------------------------------------------------------
+\draw[flow] (ui) -- node[lab, right=2.5mm] {intents, StateFlow} (domain);
+\draw[flow] (domain) -- node[lab, right=2.5mm] {commands, state callbacks} (service);
+\draw[flow] (service) -- node[lab, right=2.5mm] {PCM, audio session} (platform);
+
+% side links
+\draw[flow, dashed] (domain.east) -- (native.west);
+\draw[flow, dashed] (service.east) -- (media.west);
+\draw[flow, dashed] (ui.east) -- (persist.west);
+\draw[flow, dashed] (platform.east) -- (device.west);
+\end{tikzpicture}
+\end{document}

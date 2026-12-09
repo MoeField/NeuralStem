@@ -1,0 +1,53 @@
+\documentclass[border=2pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\definecolor{accent}{HTML}{1F3A5F}
+\definecolor{accent2}{HTML}{3E6B94}
+\definecolor{soft}{HTML}{EDF2F7}
+\definecolor{soft2}{HTML}{F7F9FB}
+\begin{document}
+\begin{tikzpicture}[
+  node distance=7mm,
+  >={Stealth[length=2.2mm]},
+  box/.style={draw=accent2, rounded corners=1.5pt, fill=soft, inner sep=4pt,
+              align=left, text width=7.6cm, font=\footnotesize},
+  sideout/.style={align=left, font=\scriptsize, text=black!70, inner sep=0pt},
+  phase/.style={font=\scriptsize\bfseries, text=accent, align=right, text width=1.7cm},
+  flow/.style={->, draw=accent2, line width=0.5pt},
+  lab/.style={font=\scriptsize, text=black!65, fill=white, inner sep=1.5pt}
+]
+
+\node[box] (pl)  {\textbf{PlaylistStore}\\ read/write \texttt{playlists.json}, merge resume position};
+\node[sideout, right=4mm of pl] (plout) {playlists.json\\ (atomic rename)};
+\node[box, below=of pl] (pcm) {\textbf{PcmStore}\\ one decode $\rightarrow$ envelope + full PCM\\ waveform cache};
+\node[sideout, right=4mm of pcm] (pcmout) {pcm-cache/pcm-*.wav\\ waveform/<key>.bin};
+\node[box, below=of pcm] (sep) {\textbf{SeparationRepository}\\ sourceHash + engine cache\\ RangeManifest, stems/*.wav\\ edge: preallocated WAV, ring buffer};
+\node[sideout, right=4mm of sep] (sepout) {stems/*.wav\\ coverage / watermark};
+\node[box, below=of sep] (mix) {\textbf{StemMixer}\\ one AudioTrack, one render thread\\ framePos $\rightarrow$ read $\rightarrow$ gain $\rightarrow$ mix};
+\node[sideout, right=4mm of mix] (mixout) {audio session\\ AudioEffect (EQ)};
+\node[box, below=of mix, fill=soft2] (ms) {\textbf{MediaSession}\\\texttt{PlaybackService} extras $\leftrightarrow$ UI};
+\node[sideout, right=4mm of ms] (msout) {notification / lockscreen\\ background playback};
+
+% phase labels
+\node[phase, left=6mm of pl]  {Import};
+\node[phase, left=6mm of pcm] {Prepare};
+\node[phase, left=6mm of sep] {Separate};
+\node[phase, left=6mm of mix] {Playback};
+
+% vertical flow
+\draw[flow] (pl)  -- node[lab, right=2mm] {uri + metadata} (pcm);
+\draw[flow] (pcm) -- node[lab, right=2mm] {PCM file} (sep);
+\draw[flow] (sep) -- node[lab, right=2mm] {stems + coverage} (mix);
+\draw[flow] (mix) -- node[lab, right=2mm] {audio session} (ms);
+
+% outputs
+\draw[flow, ->, draw=black!35] (pl.east)  -- (plout.west);
+\draw[flow, ->, draw=black!35] (pcm.east) -- (pcmout.west);
+\draw[flow, ->, draw=black!35] (sep.east) -- (sepout.west);
+\draw[flow, ->, draw=black!35] (mix.east) -- (mixout.west);
+\draw[flow, ->, draw=black!35] (ms.east)  -- (msout.west);
+\end{tikzpicture}
+\end{document}

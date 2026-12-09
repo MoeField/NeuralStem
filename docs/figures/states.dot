@@ -1,0 +1,29 @@
+digraph G {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.7, pad=0.12, bgcolor="white", newrank=true];
+  node  [shape=box, style="rounded,filled", fillcolor="#EDF2F7", color="#3E6B94",
+         fontname="Helvetica", fontsize=11, penwidth=1.0, margin="0.18,0.08"];
+  edge  [color="#3E6B94", penwidth=1.0, arrowsize=0.7, fontname="Helvetica",
+         fontsize=9, fontcolor="#555555"];
+
+  Idle       [label="Idle"];
+  Decoding   [label="Decoding"];
+  Separating [label="Separating"];
+  Finished   [label="Finished", fillcolor="white", color="#777777"];
+  Failed     [label="Failed", fillcolor="white", color="#777777"];
+  Stopping   [label="Stopping"];
+
+  { rank=same; Idle; Decoding; Separating; Finished; }
+  { rank=same; Failed; Stopping; }
+
+  Idle -> Decoding [label=" start "];
+  Decoding -> Separating [label=" decoded "];
+  Separating -> Finished [label=" done "];
+
+  Decoding -> Failed [label=" error "];
+  Separating -> Stopping [label=" cancel "];
+  Decoding -> Stopping [label=" cancel ", style=dashed, constraint=false];
+
+  Failed -> Idle [label=" retry ", style=dashed, constraint=false];
+  Stopping -> Idle [label=" JobStopped (watchdog 2 s) ", style=dashed, constraint=false];
+  Finished -> Decoding [label=" restart ", style=dashed, constraint=false];
+}

@@ -89,6 +89,9 @@ This report makes the following contributions:
 - **An invariant-based engineering process**: the non-obvious concurrency rules are written down as
   numbered invariants (I1–I5, J1–J4, K1–K4, L1–L2), each regression leaves either a test or a
   documented invariant, and a public remediation board tracks audit findings.
+- **An Android-specific integration study** (Section 5.7): which components exist, how the
+  service survives backgrounding and process death, which permissions are requested and why,
+  how Compose state is kept out of the playback path, and how the APK is packaged.
 - **A verification story that includes negative evidence**: mutation testing of the cache code, an
   independently built ARM64 toolchain, and explicit reporting of what the test suite does *not*
   cover.
@@ -251,39 +254,9 @@ three ViewModels. The domain layer contains the separation state machine, the pl
 model and the persistence stores. The service layer owns the real audio output and the media
 session. The platform layer is Android itself: audio, storage, media session and notifications.
 
-```text
-+----------------------------------------------------------------------+
-| UI (Jetpack Compose)                                                 |
-|   AppShell / PlayerScreen / DeckView / SeparationScreen / MixScreen  |
-|   PlayerViewModel     PlaylistViewModel     SpikeViewModel           |
-+----------------------------------------------------------------------+
-                                   |
-                                   v   intents / flows
-+----------------------------------------------------------------------+
-| Domain                                                               |
-|   SeparationDomain       single actor + pure SeparationReducer       |
-|   SeparationRepository   decode / separate / cache (IO)              |
-|   EdgeSeparationSession  ring buffer + watermark + gate              |
-|   PlaybackSession        queue, mode, tracks                         |
-|   Persistence            PlaylistStore, Manifest, PcmStore           |
-+----------------------------------------------------------------------+
-                                   |
-                                   v   commands / state
-+----------------------------------------------------------------------+
-| Service                                                              |
-|   PlaybackService (MediaSessionService)                              |
-|     PlayerCommandHandler   command dispatch + UID gate               |
-|     MultiTrackCoordinator  tracks + single-thread IO                 |
-|     EqHost                 EQ attach / retry / snapshot              |
-|     SnapshotPublisher      debounced extras + 200 ms progress        |
-|     MultiTrackController -> StemMixer -> AudioSink                   |
-+----------------------------------------------------------------------+
-                                   |
-                                   v   audio
-+----------------------------------------------------------------------+
-| Platform: AudioTrack / MediaCodec / MediaSession / SAF / EQ          |
-+----------------------------------------------------------------------+
-```
+![Figure 1. Layered architecture of NeuralStem.](figures/architecture.png)
+
+
 
 **Figure 1.** Layered architecture of NeuralStem.
 
@@ -291,40 +264,9 @@ session. The platform layer is Android itself: audio, storage, media session and
 
 A track's life has three phases (Figure 2): import, preparation and playback.
 
-```text
-import      SAF / file
-               |
-               v
-         +----------------------------------------+
-         | PlaylistStore                          |--> playlists.json
-         +-------------------+--------------------+
-                             |
-prepare                      v
-         +----------------------------------------+
-         | PcmStore (pcm-cache/pcm-<hash>.wav)    |
-         |   one decode -> envelope + full PCM    |
-         |   waveform cache (waveform/<key>)      |
-         +-------------------+--------------------+
-                             | PCM file
-separate                     v
-         +----------------------------------------+
-         | SeparationRepository                   |
-         |   cache: sourceHash + engine           |
-         |   RangeManifest + stems/*.wav          |
-         |   edge: preallocated WAV, ring buffer  |
-         +-------------------+--------------------+
-                             | stems + coverage
-playback                     v
-         +----------------------------------------+
-         | StemMixer: one AudioTrack, one thread  |
-         |   framePos -> read -> gain -> mix      |
-         +-------------------+--------------------+
-                             | audio session
-                             v
-         +----------------------------------------+
-         | MediaSession -> notification / lock    |
-         +----------------------------------------+
-```
+![Figure 2. Data flow from import to audible output.](figures/dataflow.png)
+
+
 
 **Figure 2.** Data flow from import to audible output.
 
@@ -462,6 +404,11 @@ States: `Idle → Decoding → Separating → Finished | Failed | Stopped`, with
 explicit state that has a watchdog (J2): if cancellation does not complete within two seconds, the
 domain synthesises a `JobStopped` event so the UI cannot remain busy forever.
 
+![Separation state machine](figures/states.png)
+
+**Figure 3.** Separation state machine. `Stopping` exists so that cancellation is a
+state the domain can observe, not an absence of state.
+
 #### 5.2.2 Model catalogue and download
 
 The application ships no model weights. `ModelCatalog` describes 20 model packs:
@@ -554,7 +501,7 @@ registered if it is truncated. The implementation therefore:
 - is covered by three race tests that suspend a fake decoder, adopt in the middle, and assert both
   the file and the session outcome.
 
-This part of the system was additionally examined with mutation testing (Section 7.5): each of the
+This part of the system was additionally examined with mutation testing (Section 7.2): each of the
 two defensive checks can be removed without failing the suite (they are redundant), but removing
 both fails the race test, which is the intended end-to-end property.
 
@@ -601,6 +548,121 @@ patent licence. The project therefore ships a MIT-licensed bridge that loads an 
 `libavs3self.so` at runtime via `dlopen`, and documents a `tools/fetch-avs3.sh` script for users
 who want to build it locally. Without the decoder, AVS3 tracks are rejected at import time and
 nothing else breaks.
+
+The legal reasoning behind this arrangement — and the separate question of NCM containers — is
+discussed in Section 6.6.
+
+### 5.7 Android platform integration
+
+The preceding sections describe the system in terms of its own abstractions. This section describes
+how it sits on Android, because on this platform the component model, the permission model and the
+background-execution rules are not implementation details — they determine what the application is
+allowed to do at all.
+
+#### 5.7.1 Components and lifecycle
+
+The application has a single `Activity` (`MainActivity`) hosting Compose, and no fragments;
+navigation and screen state live in `AppShell` and the ViewModels. Playback lives in a
+`MediaSessionService`, which the UI binds to through a `MediaController`. Custom commands are
+dispatched through the session and gated to the application's own UID, so no external controller can
+issue them.
+
+Three lifecycle paths matter:
+
+- **Configuration change.** Compose recomposes and the ViewModels survive; nothing about playback
+  moves. The only work is re-reading session state into UI state.
+- **Activity destruction and recreation.** The service keeps playing; the new activity rebuilds its
+  UI from session extras (current track, stems, speed, pitch) and from the playlist store. Debug-only
+  automation intents are consumed once and guarded by a `rememberSaveable` flag so that a rotation
+  cannot replay them.
+- **Process death.** The system restarts the media service; the queue is reloaded from
+  `playlists.json`, and the session restore path re-attaches the stems that are still cached. If the
+  cache was evicted, the track plays unseparated and the UI says so.
+
+#### 5.7.2 Background execution and the media session
+
+Playback runs in a foreground service of type `mediaPlayback`. Separation adds `dataSync` while a
+job is running. Two platform behaviours influenced the design:
+
+- **Cgroups.** A process in the background receives a low-priority CPU share. Measured separation
+  throughput roughly halves without the foreground service, which is why separation is always
+  promoted to the foreground while it runs.
+- **Foreground-service quotas.** Android limits how long a `dataSync` service may remain in the
+  foreground. A two-hour soak test found a real defect here: after the separation job reached its
+  terminal state, the service stayed in the foreground, consuming the application's quota and
+  eventually causing the system to refuse a new foreground promotion. The fix is to leave the
+  foreground state as part of the terminal transition, which is now covered by a test and by the
+  service lifecycle code.
+
+The `MediaSession` is also the integration point for notifications, lock-screen controls and audio
+focus. The session always uses the facade player, which is muted in multi-track mode, so that the
+system's controls continue to work while the audible signal comes from `StemMixer`.
+
+#### 5.7.3 Permissions and storage access
+
+| Permission / API | Purpose | Compatibility strategy |
+|---|---|---|
+| `READ_MEDIA_AUDIO` | import audio from shared storage | requested on API 33+; `READ_EXTERNAL_STORAGE` on API ≤ 32 |
+| `POST_NOTIFICATIONS` | media notification | runtime request on API 33+; notifications already permitted below |
+| `INTERNET` | model download only | never used for audio; separation is offline |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_DATA_SYNC` | declare service types | required from API 34; no-op on older versions |
+| Storage Access Framework | folder and file imports | `OPEN_DOCUMENT` / `OPEN_DOCUMENT_TREE`; persistable grants |
+| `MediaStore` | export of separated stems | `IS_PENDING` insert, write, clear; no legacy write permission |
+
+**Table 8.** Permissions and platform APIs.
+
+The application deliberately does **not** request `WRITE_EXTERNAL_STORAGE`: all writes go through
+`MediaStore`, which works from API 29 onwards and needs no legacy permission. Imports use SAF
+persistable grants rather than broad storage access; when a playlist entry is deleted, the
+corresponding grant is released, and when a grant is lost the track is marked as needing
+re-authorisation instead of being removed.
+
+#### 5.7.4 Compose state and recomposition
+
+The UI follows unidirectional data flow: ViewModels expose `StateFlow`s, screens collect them with
+`collectAsState`, and user actions are dispatched back as intents. Two Compose-specific lessons are
+worth recording:
+
+- **Effect keys must identify the track, not derived values.** The waveform smoothing effect was
+  originally keyed on `(track name, duration)`. Because ExoPlayer reports the duration as 0 and then
+  as the real value, every duration update restarted the effect, re-anchored the smoothing and made
+  the progress indicator jump. The fix is to key the effect on the track identity only and to
+  stabilise the duration separately.
+- **Emission rate is a UI decision.** The waveform is drawn in a `Canvas` that invalidates every
+  frame, but the data feeding it is throttled: 50 envelope points per second are enough, and the
+  emitter was moved from 300 ms to 100 ms only after measuring that the extra updates did not cost
+  noticeable recomposition time.
+
+#### 5.7.5 Audio APIs
+
+The mixer configures `AudioTrack` with 16-bit PCM, stereo, the source sample rate, and a buffer of
+roughly twice `getMinBufferSize`. Attributes are `USAGE_MEDIA` and `CONTENT_TYPE_MUSIC` so that the
+system applies the right volume curve and effects. The equalizer attaches to the track's audio session
+and must be re-attached whenever the track is rebuilt; `EqHost` owns that retry logic. Underruns are
+observed through the track's statistics and through whether the frame position advanced, rather than
+inferred from `isPlaying`, which is unreliable in multi-track mode.
+
+### 5.8 Build, packaging and compatibility
+
+| Decision | Rationale | Cost |
+|---|---|---|
+| ABI splits for `arm64-v8a` and `x86_64` | 14 MB and 15 MB instead of 27 MB universal | two artefacts to publish |
+| R8 + resource shrinking on release | removes unused Kotlin/AndroidX code | keep rules for JNI entry points and reflection |
+| Debug-only components in `src/debug` | test hooks never reach release | build variant wiring |
+| Vendored sherpa AAR and prebuilt ORT libraries | reproducible builds without network at build time | ~70 MB in the repository |
+| `minSdk 23` with runtime guards | broad device coverage | per-API branches for notifications, service types |
+| `targetSdk 37` (preview at the time) | required by current AndroidX | CI must install a preview SDK |
+
+**Table 9.** Packaging and compatibility decisions.
+
+Two compatibility details deserve mention. First, the native sherpa-onnx libraries are not aligned
+for 16 KB memory pages, which Android 15+ requires for new applications; the project uses
+`useLegacyPackaging` and documents the limitation rather than silently shipping a package that
+fails on some devices. Second, the release build contains no model weights: the APK is 14–27 MB,
+while a single Demucs model is 172 MB. Models are downloaded once, verified by SHA-256 and byte
+length, and stored in app-private storage — which also means that uninstalling the application
+deletes them.
+
 
 ---
 
@@ -656,7 +718,7 @@ tested manually with a documented black-box probe protocol.
 | Instrumented (`androidTest`) | 21 | compiled in CI, not executed (no device runner) |
 | NCM variant (`ncmTest`) | 24 | compiled in the `with_ncm` CI step |
 
-**Table 8.** Test distribution.
+**Table 10.** Test distribution.
 
 Two techniques deserve mention. First, the mixer is injectable: an `AudioSink` interface allows a
 fake sink to simulate write failures, which makes invariants I2 and I3 testable on the JVM.
@@ -673,7 +735,7 @@ The pipeline has three jobs:
 | `unit-test-arm64` | `ubuntu-24.04-arm` | builds the whole toolchain from scratch with `scripts/local-build-arm64.sh`, then runs the JVM suite | ≈3.7 min | no (parallel) |
 | `build-apk` | `ubuntu-latest` | signed release APKs on tags, GitHub Release | ≈7 min | — |
 
-**Table 9.** CI jobs.
+**Table 11.** CI jobs.
 
 The ARM64 job exists because the ARM64 build path is not officially supported: Google does not
 publish an ARM64 Linux build of `aapt2`, the Android SDK download host was unreachable from the
@@ -702,6 +764,79 @@ remain MIT). Three third-party constraints shaped the architecture:
 
 A CI step (`scripts/check-license-boundary.sh`) fails the build if a forbidden path is tracked, and
 the release workflow asserts that the APK does not contain UWA libraries.
+
+### 6.6 Content protection, DRM, and legal boundaries
+
+Two features sit close to legal boundaries: NCM container support and AVS3-P3 playback. They are
+different problems, and the report treats them separately because the right response differs.
+
+#### 6.6.1 Two different constraints
+
+| | NCM containers | AVS3-P3 codec |
+|---|---|---|
+| What it is | proprietary encrypted container used by NetEase Cloud Music for local files | Chinese national audio coding standard (Audio Vivid) |
+| The obstacle | encryption and anti-circumvention law | codec licence: the reference implementation is non-redistributable |
+| What the project does | own MIT parser, opt-in build flag, not in release | no binaries; optional user-side build; `dlopen` bridge |
+| What the project does not do | ship it in release; distribute keys; run a decryption service | redistribute source or binaries; bundle a decoder |
+| Academic framing | format interoperability, with explicit legal caveats | dependency licensing and graceful degradation |
+
+**Table 12.** Two different constraints.
+
+#### 6.6.2 NCM: interoperability, not circumvention infrastructure
+
+`.ncm` is the container that the NetEase Cloud Music client uses for locally stored tracks. The
+vendor does not document it, but community analysis is public, and the project's parser is its own
+implementation (MIT, `app/src/ncm/`), compiled only when the build is invoked with
+`-Pwith_ncm=true`. The public release does not contain it and neither does the default CI build.
+
+The legal issue is not the container format itself but the act of circumventing a technical
+protection measure. Anti-circumvention provisions exist in several jurisdictions — for example
+17 U.S.C. §1201 in the United States, Article 6 of the EU InfoSoc Directive, and Article 49 of the
+Copyright Law of the People's Republic of China — and personal-use exceptions differ between them.
+A tool whose primary purpose is to remove such protection is treated differently from one that reads
+a file the user already holds; the boundary is fact-specific and jurisdictional.
+
+The project's position is therefore deliberately narrow:
+
+- the feature is **opt-in**, absent from release builds and from the default CI configuration;
+- the repository contains no service, no key distribution and no decrypted content;
+- the documented use case is interoperability with files the user has already obtained lawfully;
+- this report describes the architectural isolation and the risk, not the extraction algorithm.
+
+This is a case where the honest engineering answer is to keep the capability at arm's length and say
+so, rather than to pretend the question does not exist.
+
+#### 6.6.3 AVS3-P3: a licensing constraint, not a technical one
+
+AVS3-P3 (marketed as Audio Vivid) is a Chinese national audio coding standard. Its reference
+implementation is distributed under the UWA code-sharing policy, which restricts use to members,
+forbids redistribution except conditional forwarding between a member and its own downstream
+customers, is non-transferable and grants no patent licence. The project is not a UWA member, so it
+cannot lawfully ship the decoder, in source or binary form.
+
+The engineering response is to keep the boundary outside the repository:
+
+- no decoder sources or binaries are committed, and CI asserts that release APKs contain none;
+- a MIT-licensed bridge loads an optional `libavs3self.so` with `dlopen` if the user builds it;
+- `tools/fetch-avs3.sh` fetches the upstream sources locally, outside version control;
+- the public build rejects `av3a` tracks at import with an explanation; everything else works.
+
+This is unrelated to content protection: nothing is decrypted or circumvented. The constraint is
+copyright and patent licensing, and the correct response is graceful degradation rather than
+shipping a binary the project has no right to distribute.
+
+#### 6.6.4 How this report discusses them
+
+The report deliberately stops at the architectural level: it names the formats, explains why they are
+constrained, and describes how the software isolates itself from them. It does not reproduce keys,
+algorithms or step-by-step extraction procedures, and it makes no claim about the legality of any
+particular use beyond the narrow position stated above. Where the project's own documentation is
+uncertain — for instance about whether a given jurisdiction treats personal-use extraction as
+permitted — the report says so instead of resolving it.
+
+For the defence, that is also the practical advice: state the position, show the isolation
+mechanism, and be explicit about what is unknown.
+
 
 ---
 
@@ -746,7 +881,7 @@ together.
 | M3 | remove the "still decoding?" check before rename | 17/17 pass (redundant with M1) |
 | M4 | remove both M1 and M3 | the adopt-race test fails (the intended end-to-end property) |
 
-**Table 10.** Mutation testing of the PCM cache.
+**Table 13.** Mutation testing of the PCM cache.
 
 The conclusion is that the tests pin the *behaviour* (an adopted file survives a concurrent decode,
 and a failed decode never hangs), not either individual implementation detail — which is the
@@ -766,7 +901,7 @@ default Spleeter 2-stem fp16 model and a four-minute track:
 | Cache hit latency | < 100 ms |
 | Background execution | ≈2× slower (low-priority cgroup), mitigated by the foreground service |
 
-**Table 11.** Separation performance on the reference device (project measurements).
+**Table 14.** Separation performance on the reference device (project measurements).
 
 The speed tiers used by the UI are derived from these measurements and from device benchmarks:
 Spleeter 2-stem falls in the "fastest" tier (≥2× realtime), the larger UVR models in "slow" to
@@ -790,7 +925,7 @@ play/pause/seek/repeat/speed/pitch operations and forcing a process restart ever
 | Concurrent modification exceptions | 0 |
 | Simultaneously started unmuted players (`max_unmuted_started`) | 1 |
 
-**Table 12.** Two-hour multi-track soak test (v0.3.1, after the service refactor).
+**Table 15.** Two-hour multi-track soak test (v0.3.1, after the service refactor).
 
 The `max_unmuted_started` metric is a direct check of invariant I1: at most one playback engine may
 be audible at a time. It stayed at 1 across 27 restarts, which is the strongest evidence that the
@@ -806,7 +941,7 @@ single-clock design holds under process churn.
 | x86-64 CI job (tests + lint + NCM + androidTest compile + lintVital) | ≈8 min |
 | Release APK sizes (arm64 / universal / x86-64) | 14 MB / 27 MB / 15 MB |
 
-**Table 13.** Build and CI measurements (this report, December 2026).
+**Table 16.** Build and CI measurements (this report, December 2026).
 
 ### 7.6 Threats to validity
 
@@ -866,7 +1001,7 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 | AVS3-P3 unsupported in release | Those tracks cannot play | Import is rejected with an explanation; bridge available for local builds |
 | MP3 seek stutter on some ROMs | Brief audio glitch on seek | Automatic recovery, documented |
 
-**Table 14.** Known limitations.
+**Table 17.** Known limitations.
 
 ---
 
