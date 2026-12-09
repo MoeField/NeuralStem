@@ -5,9 +5,10 @@
 | | |
 |---|---|
 | Author | Ruan Likun (MoeField) |
+| Student ID | 72515069 |
 | Project | NeuralStem — an offline Android music player with on-device stem separation |
 | Repository | <https://github.com/MoeField/NeuralStem> |
-| Version covered | v0.4.5 (2026-12-07) |
+| Version covered | v0.4.6 (2026-12-09) |
 | Date | December 2026 |
 
 ---
@@ -258,7 +259,7 @@ Four principles shaped the implementation, and most of the architecture follows 
 | Concurrency | Kotlin Coroutines | 1.11.0 |
 | Background | `MediaSessionService` + `dataSync` foreground service | — |
 
-**Table 4.** Technology stack (versions at v0.4.5).
+**Table 4.** Technology stack (versions at v0.4.6).
 
 ---
 
@@ -580,13 +581,21 @@ Three arguments drove this design:
 The trade-off is precision: a ring is a poor control for frame-accurate seeking, so a conventional
 progress bar remains available for that purpose. The ring is for orientation, the bar for surgery.
 
+![The player and settings screens](figures/screens-player.png)
+
+**Figure 4.** The player in multi-track mode with the coloured stem rings (left), the separation
+policy with tiers derived from the measured device speed, the settings root, and the light theme.
+The outer ticks in the first screenshot are separation progress. Screenshots taken on a BLUEFOX
+BF00A (Android 16); the layout is unchanged between v0.4.3 and v0.4.6.
+
 #### 5.5.3 Mixing stems
 
-The mix view gives each stem a vertical fader with mute and solo, plus a compact colour chip that
-matches the stem's trace on the waveform. Vertical faders were chosen over horizontal sliders because
-they match the mental model of a mixing console and because several stems can be compared at a glance
-when their faders are side by side. Solo follows console convention: it temporarily overrides mute so
-that a single stem can be auditioned without losing the mute state the user had set.
+The mix view lists one row per stem: the stem name, a horizontal level slider with a percentage
+readout, and two small buttons — mute and solo — beneath it. Horizontal sliders were chosen because
+each row also carries text and the mute/solo controls; a vertical fader would need a taller row and
+would push the equaliser off the screen. Solo follows console convention: it temporarily overrides
+mute, so a single stem can be auditioned without losing the mute state the user had set. The
+equaliser sits directly below the mixer on the same page, so tone and balance are adjusted together.
 
 #### 5.5.4 Separation as a visible, honest process
 
@@ -602,6 +611,14 @@ it as a first-class process rather than a spinner:
 - **Coverage is shown honestly.** Before the watermark, the waveform is drawn as "not yet
   separated" rather than silently playing silence; seeking into that region produces an explanation,
   not a broken experience.
+
+![Separating, mixing and the model library](figures/screens-flow.png)
+
+**Figure 5.** Separating while playing: the prefix that is not yet separated is reported explicitly
+and the automatic switch to the separated stems is announced in a toast (left). The stem mixer with
+solo engaged on the accompaniment (middle), and the model library grouped by download size with the
+measured speed of each group (right). Stem names come from the model metadata, which is why they
+remain in the language of the catalogue.
 
 #### 5.5.5 The story behind the application
 
@@ -1104,6 +1121,7 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 | No instrumented tests in CI | Platform paths verified manually | Documented; device checklist |
 | AVS3-P3 unsupported in release | Those tracks cannot play | Import is rejected with an explanation; bridge available for local builds |
 | MP3 seek stutter on some ROMs | Brief audio glitch on seek | Automatic recovery, documented |
+| English UI is partial | stem names and one duration formatter remain Chinese | documented here; strings are isolated in the catalogue and one helper |
 
 **Table 19.** Known limitations.
 
