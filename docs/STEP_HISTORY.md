@@ -1,4 +1,22 @@
-## v0.4.6（进行中）：fail() 挂起 + rename 覆盖窗口
+## v0.4.6（2026-12-09）：PCM 竞态收尾 + ARM64 本机构建 + 课程报告
+
+- **发布**：GitHub Release v0.4.6，三个 APK（arm64 / universal / x86_64）；JVM **534/0**。
+- **PCM 缓存 adopt 竞态收尾**（两条同源缺陷，均带回归测试）：
+  1. adopt 覆盖 `Decoding` 后，旧解码器在 `shouldPublish=false` 分支删掉了 adopt 刚登记的文件；
+  2. `fail()` 从 `entries` 反查 session，entry 被 adopt 换成 `Ready` 后直接 return →
+     **session 永久挂起**（`acquireLease` 裸 `await`，分离流程卡死）。
+- **测试**：adopt 竞态测试的 `await` 补 2 s 超时——`fail()` 若回归，CI 会在 2 s 内红，
+  而不是挂到 45 分钟 job 超时。
+- **CI**：新增 `unit-test-arm64`（`ubuntu-24.04-arm`），用 `scripts/local-build-arm64.sh`
+  从零搭 ARM64 工具链跑同一套单测（约 3.7 分钟）；x86-64 与 ARM64 双跑。
+- **工具链**：`scripts/local-build-arm64.sh`——镜像替换、QEMU 跑 x86-64 `aapt2`、
+  手写 SDK `package.xml`、固定 JDK 21。ARM64 job 首跑即暴露两个脚本缺陷（漏建 SDK 子目录、
+  runner PATH 上的旧 JDK），均已修。
+- **文档**：新增课程报告 `docs/COURSE_REPORT.md`（三张 TikZ/Graphviz 图）；修正
+  `docs/LICENSING.md` 的许可口径（v0.4.0 起 GPL-3.0-or-later）、README 许可证徽章、
+  测试基线 529 → 534；对报告引用的文献、法条与许可陈述做了一轮事实核查。
+
+### v0.4.6 修复记录：fail() 挂起 + rename 覆盖窗口
 
 - 审查发现（同源）：`fail()` 从 `entries` 反查 `Decoding` 拿 session；若 entry 已被
   `adopt()` 换成 `Ready`，直接 return → **session 永久挂起**（`acquireLease` 裸 `await`，
@@ -8,7 +26,7 @@
 - 新增 `PcmStoreAdoptFailRaceTest`（解码中 adopt → 解码失败 → session 在 2s 内返回 null，
   不挂起；adopt 文件仍在）。JVM **534/0**。
 
-## v0.4.6（进行中）：adopt 与 Decoding 时序修复
+### v0.4.6 修复记录：adopt 与 Decoding 时序修复
 
 - 审查发现（真问题）：`adopt()` 会把正在 `Decoding` 的 entry 直接换成 `Ready`；
   旧解码器完成后走 `shouldPublish=false` 分支**无条件删除 finalFile**，
