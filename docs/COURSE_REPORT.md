@@ -89,6 +89,9 @@ This report makes the following contributions:
 - **An invariant-based engineering process**: the non-obvious concurrency rules are written down as
   numbered invariants (I1–I5, J1–J4, K1–K4, L1–L2), each regression leaves either a test or a
   documented invariant, and a public remediation board tracks audit findings.
+- **A deliberate interface concept** (Section 5.5): a record-deck player, colour used as a
+  semantic channel rather than decoration, and a separation flow that exposes slow progress
+  honestly instead of hiding it.
 - **An Android-specific integration study** (Section 5.7): which components exist, how the
   service survives backgrounding and process death, which permissions are requested and why,
   how Compose state is kept out of the playback path, and how the APK is packaged.
@@ -181,6 +184,17 @@ Ultimate Vocal Remover run state-of-the-art models locally but are not phone app
 NeuralStem occupies the middle ground: strictly offline, phone-native, with deliberately modest
 quality but immediate integration into playback, playlists and background media controls.
 
+| | Runs offline | Separation on device | Per-stem mixing | Speed / pitch | Platform |
+|---|---|---|---|---|---|
+| Moises | no — service | no | yes | yes | mobile + web |
+| LALAL.AI | no — service | no | limited | no | web |
+| Ultimate Vocal Remover | yes | yes, desktop | no (exports stems) | no | desktop |
+| **NeuralStem** | **yes** | **yes, phone CPU** | **yes** | **yes** | Android |
+
+**Table 1.** Positioning against existing tools (approximate, late 2026; competitor features change
+frequently). The column that matters for this project is the second: everything NeuralStem does
+happens on the device.
+
 ---
 
 ## 3. Requirements and Design Goals
@@ -199,7 +213,7 @@ quality but immediate integration into playback, playlists and background media 
 | F8 | Export separated stems as WAV files to the shared Music collection |
 | F9 | Start listening before separation has finished ("separate while playing") |
 
-**Table 1.** Functional requirements.
+**Table 2.** Functional requirements.
 
 ### 3.2 Non-functional requirements
 
@@ -213,7 +227,7 @@ quality but immediate integration into playback, playlists and background media 
 | N6 | Correct behaviour under process death and activity recreation | Session state restored from the service |
 | N7 | Licence compliance | No redistributed decoder whose licence forbids it |
 
-**Table 2.** Non-functional requirements.
+**Table 3.** Non-functional requirements.
 
 ### 3.3 Design principles
 
@@ -244,7 +258,7 @@ Four principles shaped the implementation, and most of the architecture follows 
 | Concurrency | Kotlin Coroutines | 1.11.0 |
 | Background | `MediaSessionService` + `dataSync` foreground service | — |
 
-**Table 3.** Technology stack (versions at v0.4.5).
+**Table 4.** Technology stack (versions at v0.4.5).
 
 ---
 
@@ -286,7 +300,7 @@ A track's life has three phases (Figure 2): import, preparation and playback.
 | `devtools/` | 5 | 529 | debug-only command service and probe tools |
 | Native (`cpp/`) | 105 | 53 217 (C/C++) | JNI bridge, sherpa-onnx and ORT linkage, Rubber Band, AVS3 bridge (optional) |
 
-**Table 4.** Module inventory. Line counts include comments; the native figure includes the
+**Table 5.** Module inventory. Line counts include comments; the native figure includes the
 vendored Rubber Band sources.
 
 ### 4.4 Threading model
@@ -299,7 +313,7 @@ vendored Rubber Band sources.
 | Coroutine scopes in ViewModels | UI state assembly | Cancelled with the lifecycle |
 | Separation actor | state transitions | All separation events are serialised through one actor |
 
-**Table 5.** Thread ownership. The single render thread and the single-writer IO dispatcher are the
+**Table 6.** Thread ownership. The single render thread and the single-writer IO dispatcher are the
 two structural decisions that most of the concurrency rules depend on.
 
 ### 4.5 Invariants
@@ -326,7 +340,7 @@ selection follows; the full list is in `docs/ARCHITECTURE.md`.
 | L1 | Release builds are signed, versioned from tags, and free of UWA binaries | Broken auto-update, licence breach |
 | L2 | External inputs are gated to the app's own UID and debug builds | Attack surface in release |
 
-**Table 6.** Core invariants (abridged).
+**Table 7.** Core invariants (abridged).
 
 ---
 
@@ -424,7 +438,7 @@ The application ships no model weights. `ModelCatalog` describes 20 model packs:
 | UVR / MDX-Net (official) | 5 | 28–64 MB | vocal- and instrument-oriented; labelled "experimental" |
 | UVR / MDX-Net (experimental) | 12 | 28–66 MB | stem order verified, sound quality not subjectively ranked |
 
-**Table 7.** Model catalogue summary.
+**Table 8.** Model catalogue summary.
 
 Downloads are resumable, verify SHA-256 *and* exact byte length, and are mirrored through a
 configurable proxy when GitHub is unreachable. A size tolerance of ±64 KB is used only because
@@ -523,20 +537,85 @@ both fails the race test, which is the intended end-to-end property.
   pending row is deleted. Export requires complete coverage and is bound to the track it was
   produced from.
 
-### 5.5 User interface
+### 5.5 User experience and interface design
 
-The UI is Compose with a five-tab shell (Player, Playlists, Separate, Mix, Settings). The player
-screen is a "deck" with a rotating ring waveform, progress, speed and pitch knobs. The mix screen
-shows one vertical fader per stem with mute and solo buttons. The separation screen shows the
-model tiers grouped by measured device speed, with progress rings and the coverage state.
+The application is judged not only on whether it separates audio but on whether the result feels
+like a product. This section describes the interface concept, the reasoning behind it, and the
+parts of it that are specific to this project rather than borrowed from an existing player.
 
-Two UI behaviours deserve mention because they are where the separation state becomes visible:
+#### 5.5.1 Design language
 
-- **Tier selection** is data-driven: on first launch a short benchmark measures the device and
-  groups models into speed tiers (≥2×, 0.9–2×, 0.4–0.9×, <0.4× realtime). Users can disable tiers
-  they do not want; the separation screen only shows installed and enabled tiers.
+The visual language is a dark "DJ console": a near-black background (`#0B0F12`), a single cyan-green
+accent (`#00E5C0`) for everything that is *played* or *active*, a violet secondary, and coral red for
+mechanical parts such as the tonearm. A light theme is provided and follows the system setting, with
+a darker accent to keep contrast on white. Dynamic colour (Material You) is deliberately **disabled**:
+it would replace the accent and break the rule that colour carries meaning.
+
+That rule is the core of the visual design:
+
+- **cyan** = the part of the track that has been played, or the action that is currently available;
+- **slate** = audio not yet played;
+- **coral** = the physical metaphor (the tonearm), deliberately distinct from the data colours.
+
+The shell has five destinations — Playlists, Player, Separate, Mix, Settings — ordered so that
+listening comes first and configuration last.
+
+#### 5.5.2 The player as a record deck
+
+The player screen is not a standard list-with-progress-bar layout. It is a deck: a circular groove
+whose outer ring carries the waveform, whose inner ring carries the song title running along the
+curve, whose arc shows progress, and a tonearm that points at the current position. Speed and pitch are rotary knobs at the sides.
+
+Three arguments drove this design:
+
+1. **Vertical space is the scarce resource.** A ring uses the upper half of the screen for waveform,
+   title and position simultaneously, leaving the lower half free for transport controls and the
+   stem mixer. A horizontal waveform would need its own band.
+2. **It provides a physical model.** "Playing a record" is a mental model every user already has;
+   the tonearm gives position a visible referent, which is easier to read at a glance than a
+   percentage.
+3. **It creates a single, large seek target.** The ring is tappable, which matters on a phone held
+   in one hand.
+
+The trade-off is precision: a ring is a poor control for frame-accurate seeking, so a conventional
+progress bar remains available for that purpose. The ring is for orientation, the bar for surgery.
+
+#### 5.5.3 Mixing stems
+
+The mix view gives each stem a vertical fader with mute and solo, plus a compact colour chip that
+matches the stem's trace on the waveform. Vertical faders were chosen over horizontal sliders because
+they match the mental model of a mixing console and because several stems can be compared at a glance
+when their faders are side by side. Solo follows console convention: it temporarily overrides mute so
+that a single stem can be auditioned without losing the mute state the user had set.
+
+#### 5.5.4 Separation as a visible, honest process
+
+Separation is the part of the application where the system can fail slowly, so the interface treats
+it as a first-class process rather than a spinner:
+
+- **Tiers are derived, not declared.** On first launch a short benchmark measures the device and
+  groups models into speed tiers (≥2×, 0.9–2×, 0.4–0.9×, <0.4× realtime). The separation screen only
+  offers tiers that are installed and enabled, so a user on a slow phone is never invited to pick a
+  model that would take twenty minutes.
+- **Progress is shown in two places.** The separation page shows a progress ring, and the player's
+  outer ring is ticked with separation progress, so the state is visible while listening.
 - **Coverage is shown honestly.** Before the watermark, the waveform is drawn as "not yet
-  separated" rather than silently playing silence.
+  separated" rather than silently playing silence; seeking into that region produces an explanation,
+  not a broken experience.
+
+#### 5.5.5 The story behind the application
+
+The name is a contraction of *neural* (the on-device model) and *stem* (the isolated parts of a
+recording). The project started from a personal use case: learning a song by removing the vocals,
+and transcribing a bass line by isolating it. Existing tools for that either upload the audio to a
+server or assume a desktop, so the design brief became: **a player that happens to separate, rather
+than a separation tool that happens to play**.
+
+That inversion explains most of the product decisions: separation runs in the background of a normal
+listening session, the player is fully usable before any model is downloaded, models are optional and
+swappable, and nothing requires an account or a network. The constraint that separation is slow is
+not hidden from the user; it is designed around (tier selection, "separate while playing", honest
+coverage), which is also where most of the engineering effort described in Section 5.2 went.
 
 ### 5.6 Native layer
 
@@ -613,7 +692,7 @@ system's controls continue to work while the audible signal comes from `StemMixe
 | Storage Access Framework | folder and file imports | `OPEN_DOCUMENT` / `OPEN_DOCUMENT_TREE`; persistable grants |
 | `MediaStore` | export of separated stems | `IS_PENDING` insert, write, clear; no legacy write permission |
 
-**Table 8.** Permissions and platform APIs.
+**Table 9.** Permissions and platform APIs.
 
 The application deliberately does **not** request `WRITE_EXTERNAL_STORAGE`: all writes go through
 `MediaStore`, which works from API 29 onwards and needs no legacy permission. Imports use SAF
@@ -657,7 +736,7 @@ inferred from `isPlaying`, which is unreliable in multi-track mode.
 | `minSdk 23` with runtime guards | broad device coverage | per-API branches for notifications, service types |
 | `targetSdk 37` (preview at the time) | required by current AndroidX | CI must install a preview SDK |
 
-**Table 9.** Packaging and compatibility decisions.
+**Table 10.** Packaging and compatibility decisions.
 
 Two compatibility details deserve mention. First, the native sherpa-onnx libraries are not aligned
 for 16 KB memory pages, which devices running Android 15+ with 16 KB pages require and which Google
@@ -723,7 +802,7 @@ tested manually with a documented black-box probe protocol.
 | Instrumented (`androidTest`) | 21 | compiled in CI, not executed (no device runner) |
 | NCM variant (`ncmTest`) | 24 | compiled in the `with_ncm` CI step |
 
-**Table 10.** Test distribution.
+**Table 11.** Test distribution.
 
 Two techniques deserve mention. First, the mixer is injectable: an `AudioSink` interface allows a
 fake sink to simulate write failures, which makes invariants I2 and I3 testable on the JVM.
@@ -740,7 +819,7 @@ The pipeline has three jobs:
 | `unit-test-arm64` | `ubuntu-24.04-arm` | builds the whole toolchain from scratch with `scripts/local-build-arm64.sh`, then runs the JVM suite | ≈3.7 min | no (parallel) |
 | `build-apk` | `ubuntu-latest` | signed release APKs on tags, GitHub Release | ≈7 min | — |
 
-**Table 11.** CI jobs.
+**Table 12.** CI jobs.
 
 The ARM64 job exists because the ARM64 build path is not officially supported: Google does not
 publish an ARM64 Linux build of `aapt2`, the Android SDK download host was unreachable from the
@@ -785,7 +864,7 @@ different problems, and the report treats them separately because the right resp
 | What the project does not do | ship it in release; distribute keys; run a decryption service | redistribute source or binaries; bundle a decoder |
 | Academic framing | format interoperability, with explicit legal caveats | dependency licensing and graceful degradation |
 
-**Table 12.** Two different constraints.
+**Table 13.** Two different constraints.
 
 #### 6.6.2 NCM: interoperability, not circumvention infrastructure
 
@@ -860,6 +939,23 @@ Functional behaviour was verified through three channels:
   `dumpsys media_session` and the app's own probe log, and are documented in `docs/DEVELOP.md`.
 - **Soak testing** (Section 7.4) for long-running stability.
 
+The functional requirements listed in Section 3.1 are implemented as follows; the last column names the
+evidence, which is either a test class or a device probe protocol.
+
+| ID | Implementation | Evidence |
+|---|---|---|
+| F1 | SAF importer, playlist store, resume positions | playlist tests (39), device probes |
+| F2 | Spleeter / UVR / Demucs pipelines, 2- and 4-stem | separation tests (268), measured runs |
+| F3 | 20-pack catalogue, SHA-256, resumable download | catalogue tests, downloader tests |
+| F4 | single-clock mixer with per-stem gain, mute, solo | mixer tests (173), soak `max_unmuted_started=1` |
+| F5 | Sonic time-stretch and pitch shift | `SonicStageTest`, `SpeedPitchTest` |
+| F6 | platform `Equalizer`, waveform seek, stem overlay | EQ tests, waveform cache tests |
+| F7 | `MediaSessionService`, notification, lock screen | two-hour soak, `dumpsys media_session` probes |
+| F8 | MediaStore export with `IS_PENDING` rollback | 13 export tests, device export probes |
+| F9 | edge separation with gate, watermark and grey zone | edge tests, device probes |
+
+**Table 14.** Functional requirements against implementation and evidence.
+
 A representative device smoke checklist covers: single-track import and playback; 2- and 4-stem
 separation with automatic switch to multi-track; per-stem volume/mute/solo; exit to original track;
 edge separation with seeks into the grey zone; rotation and activity recreation; playlist
@@ -889,7 +985,7 @@ together.
 | M3 | remove the "still decoding?" check before rename | 17/17 pass (redundant with M1) |
 | M4 | remove both M1 and M3 | the adopt-race test fails (the intended end-to-end property) |
 
-**Table 13.** Mutation testing of the PCM cache.
+**Table 15.** Mutation testing of the PCM cache.
 
 The conclusion is that the tests pin the *behaviour* (an adopted file survives a concurrent decode,
 and a failed decode never hangs), not either individual implementation detail — which is the
@@ -909,7 +1005,7 @@ default Spleeter 2-stem fp16 model and a four-minute track:
 | Cache hit latency | < 100 ms |
 | Background execution | ≈2× slower (low-priority cgroup), mitigated by the foreground service |
 
-**Table 14.** Separation performance on the reference device (project measurements).
+**Table 16.** Separation performance on the reference device (project measurements).
 
 The speed tiers used by the UI are derived from these measurements and from device benchmarks:
 Spleeter 2-stem falls in the "fastest" tier (≥2× realtime), the larger UVR models in "slow" to
@@ -933,7 +1029,7 @@ play/pause/seek/repeat/speed/pitch operations and forcing a process restart ever
 | Concurrent modification exceptions | 0 |
 | Simultaneously started unmuted players (`max_unmuted_started`) | 1 |
 
-**Table 15.** Two-hour multi-track soak test (v0.3.1, after the service refactor).
+**Table 17.** Two-hour multi-track soak test (v0.3.1, after the service refactor).
 
 The `max_unmuted_started` metric is a direct check of invariant I1: at most one playback engine may
 be audible at a time. It stayed at 1 across 27 restarts, which is the strongest evidence that the
@@ -949,7 +1045,7 @@ single-clock design holds under process churn.
 | x86-64 CI job (tests + lint + NCM + androidTest compile + lintVital) | ≈8 min |
 | Release APK sizes (arm64 / universal / x86-64) | 14 MB / 27 MB / 15 MB |
 
-**Table 16.** Build and CI measurements (this report, December 2026).
+**Table 18.** Build and CI measurements (this report, December 2026).
 
 ### 7.6 Threats to validity
 
@@ -1009,7 +1105,7 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 | AVS3-P3 unsupported in release | Those tracks cannot play | Import is rejected with an explanation; bridge available for local builds |
 | MP3 seek stutter on some ROMs | Brief audio glitch on seek | Automatic recovery, documented |
 
-**Table 17.** Known limitations.
+**Table 19.** Known limitations.
 
 ---
 
