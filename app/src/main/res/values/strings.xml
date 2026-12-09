@@ -269,4 +269,14 @@
     <string name="pl_corrupt_confirm">重建</string>
     <string name="pl_corrupt_cancel">取消</string>
     <string name="sep_export_need_permission">导出到公共 Music 目录需要存储权限（Android 9 及以下）</string>
+    <string name="stem_vocals">人声</string>
+    <string name="stem_accompaniment">伴奏</string>
+    <string name="stem_drums">鼓</string>
+    <string name="stem_bass">贝斯</string>
+    <string name="stem_other">其他</string>
+    <string name="duration_hours_minutes">%1$d 小时 %2$d 分钟</string>
+    <string name="duration_hours">%1$d 小时</string>
+    <string name="duration_minutes_seconds">%1$d 分 %2$d 秒</string>
+    <string name="duration_minutes">%1$d 分钟</string>
+    <string name="duration_seconds">%1$d 秒</string>
 </resources>

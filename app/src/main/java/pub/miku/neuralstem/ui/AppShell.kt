@@ -1,6 +1,7 @@
 package pub.miku.neuralstem.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.util.Log
@@ -192,12 +193,12 @@ fun AppShell(
                 val stems = if (files.size >= 4) {
                     files.map { f ->
                         val kind = f.nameWithoutExtension.lowercase()
-                        Triple(kind, stemLabel(kind), f)
+                        Triple(kind, stemLabel(appCtx, kind), f)
                     }
                 } else {
                     listOf(
-                        Triple("vocals", "人声", files[0]),
-                        Triple("accompaniment", "伴奏", files.getOrNull(1) ?: files[0]),
+                        Triple("vocals", stemLabel(appCtx, "vocals"), files[0]),
+                        Triple("accompaniment", stemLabel(appCtx, "accompaniment"), files.getOrNull(1) ?: files[0]),
                     )
                 }
                 playerVm.loadMultiTrack(stems, startPositionMs = playerVm.progress.positionMs)
@@ -383,8 +384,8 @@ fun AppShell(
                 )
                 playerVm.loadMultiTrack(
                     listOf(
-                        Triple("vocals", "人声", vf),
-                        Triple("accompaniment", "伴奏", af),
+                        Triple("vocals", stemLabel(appCtx, "vocals"), vf),
+                        Triple("accompaniment", stemLabel(appCtx, "accompaniment"), af),
                     ),
                     startPositionMs = posMs,
                 )
@@ -472,8 +473,8 @@ fun AppShell(
                             Log.w("AppShell", "2-stem Domain 无附件，兼容直接载入并同步")
                             playerVm.loadMultiTrack(
                                 listOf(
-                                    Triple("vocals", "人声", done.vocalsFile),
-                                    Triple("accompaniment", "伴奏", done.accompanimentFile),
+                                    Triple("vocals", stemLabel(appCtx, "vocals"), done.vocalsFile),
+                                    Triple("accompaniment", stemLabel(appCtx, "accompaniment"), done.accompanimentFile),
                                 ),
                             )
                             playerVm.play()
@@ -502,7 +503,7 @@ fun AppShell(
                             playerVm.loadMultiTrack(
                                 files.map { f ->
                                     val kind = f.nameWithoutExtension.lowercase()
-                                    Triple(kind, stemLabel(kind), f)
+                                    Triple(kind, stemLabel(appCtx, kind), f)
                                 },
                             )
                             playerVm.play()
@@ -813,12 +814,12 @@ private fun edgePercentOf(snapshot: pub.miku.neuralstem.spike.state.SeparationSn
     return ((job.coverage.coveredFrames.coerceIn(0L, total) * 100L) / total).toInt()
 }
 
-private fun stemLabel(kind: String): String = when (kind) {
-    "vocals" -> "人声"
-    "accompaniment" -> "伴奏"
-    "drums" -> "鼓"
-    "bass" -> "贝斯"
-    "other" -> "其他"
+private fun stemLabel(context: Context, kind: String): String = when (kind) {
+    "vocals" -> context.getString(R.string.stem_vocals)
+    "accompaniment" -> context.getString(R.string.stem_accompaniment)
+    "drums" -> context.getString(R.string.stem_drums)
+    "bass" -> context.getString(R.string.stem_bass)
+    "other" -> context.getString(R.string.stem_other)
     else -> kind
 }
 

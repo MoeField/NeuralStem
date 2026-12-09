@@ -835,17 +835,18 @@ fun SeparationScreen(
  *
  * 用于成本门控的提示文案 —— 「前 3300 秒」没人看得懂。
  */
+@Composable
 private fun formatDuration(ms: Long): String {
     val totalSec = (ms / 1000).coerceAtLeast(0)
     val h = totalSec / 3600
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
     return when {
-        h > 0 && m > 0 -> "$h 小时 $m 分钟"
-        h > 0 -> "$h 小时"
-        m > 0 && s > 0 -> "$m 分 $s 秒"
-        m > 0 -> "$m 分钟"
-        else -> "$s 秒"
+        h > 0 && m > 0 -> stringResource(R.string.duration_hours_minutes, h, m)
+        h > 0 -> stringResource(R.string.duration_hours, h)
+        m > 0 && s > 0 -> stringResource(R.string.duration_minutes_seconds, m, s)
+        m > 0 -> stringResource(R.string.duration_minutes, m)
+        else -> stringResource(R.string.duration_seconds, s)
     }
 }
 

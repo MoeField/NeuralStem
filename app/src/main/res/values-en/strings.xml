@@ -262,4 +262,14 @@
     <string name="pl_corrupt_confirm">Rebuild</string>
     <string name="pl_corrupt_cancel">Cancel</string>
     <string name="sep_export_need_permission">Storage permission is required to export to public Music on Android 9 and below.</string>
+    <string name="stem_vocals">Vocals</string>
+    <string name="stem_accompaniment">Accompaniment</string>
+    <string name="stem_drums">Drums</string>
+    <string name="stem_bass">Bass</string>
+    <string name="stem_other">Other</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_minutes_seconds">%1$d min %2$d s</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_seconds">%1$d s</string>
 </resources>
