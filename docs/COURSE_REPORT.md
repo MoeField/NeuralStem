@@ -54,8 +54,8 @@ backgrounded, and the user expects playback to start immediately and never stutt
 
 NeuralStem was built to explore that space: a fully offline Android player in which a song can be
 separated into stems on the device, and in which those stems then become the audio sources of a
-real-time mixer. The project began in September 2026 and has since gone through 514 commits and
-79 tags, with ten public releases (the latest being v0.4.5).
+real-time mixer. The project began in September 2026 and has since gone through more than 500 commits and
+79 tags, with 68 public releases (v0.2.6 to v0.4.5).
 
 ### 1.2 Problem statement
 
@@ -114,7 +114,7 @@ Source separation estimates the individual instrument tracks that were mixed int
 Classical approaches used spectral masking or non-negative matrix factorisation with hand-designed
 priors; the modern approach is supervised deep learning on paired mixtures and stems.
 
-**Spleeter** (Hennequin et al., 2019) popularised a U-Net operating on magnitude spectrograms with
+**Spleeter** (Hennequin et al., 2020) popularised a U-Net operating on magnitude spectrograms with
 a fixed number of output masks, and shipped pre-trained 2-, 4- and 5-stem models. Its advantage is
 speed: the model is small enough that a four-minute song separates in tens of seconds on a phone
 CPU. Its limitation is quality — it was trained on a limited dataset and produces audible bleed
@@ -122,30 +122,32 @@ between stems.
 
 **Demucs** (Défossez et al., 2019) moved separation into the waveform domain with a
 encoder–decoder and a bi-directional LSTM; the later *Hybrid Demucs* (Défossez, 2021) combines
-spectrogram and waveform branches and is the reference quality baseline of the 2021 Music Demixing
+spectrogram and waveform branches and served as a strong baseline in the 2021 Music Demixing
 Challenge (Mitsufuji et al., 2021). Hybrid Demucs is substantially larger and slower than
 Spleeter, which matters on a phone: the converted ONNX file used here is 172 MB and runs slower
 than realtime on mid-range hardware.
 
 **MDX-Net / UVR** denotes the family of models used by the open-source Ultimate Vocal Remover
-application (Anjok07). They are trained for vocal/instrumental isolation and are distributed
-as weights without a single quality benchmark; the application therefore labels them
+application (Anjok07). UVR uses them for vocal/instrumental isolation, and they are distributed as
+weights without a single quality benchmark; the application therefore labels them
 *experimental* rather than ranking them. NeuralStem includes five "official" UVR models and
 twelve experimental ones, all converted to ONNX by the sherpa-onnx project, and states their
 provenance and licensing in the model catalogue.
 
-A fourth family, **band-split RNN** and its successors, is not used here because no CPU-friendly
-ONNX export was available at the time of writing.
+A fourth family, **band-split RNN** and its successors, is not used here because the runtime this
+project depends on (sherpa-onnx) does not provide a CPU-oriented implementation of it.
 
 ### 2.2 On-device inference
 
-**ONNX Runtime** (Microsoft) provides a CPU execution provider with hand-written kernels and
-supports fp16→fp32 fallback, which is what makes 20–180 MB models practical on a phone.
+**ONNX Runtime** (Microsoft) provides the CPU execution provider used here; the fp16 graphs
+distributed by sherpa-onnx keep model files in the 20–180 MB range, which is what makes them
+practical on a phone.
 **sherpa-onnx** (k2-fsa) wraps ONNX Runtime's C API and adds ready-made source-separation
-pipelines, including the Spleeter-compatible front end and the UVR/MDX-Net wavefront used here.
-The project links the sherpa-onnx C API through JNI and uses a second, independent ONNX Runtime
-for the Demucs pipeline, because the two runtimes ship different ORT versions and combining them
-causes symbol conflicts.
+pipelines, including the Spleeter-compatible front end and the UVR/MDX-Net front end used here.
+The project links the sherpa-onnx C API through JNI and, for the Demucs graph, writes its own JNI
+layer against the ONNX Runtime copy that sherpa-onnx bundles (1.28.2). It deliberately does not add
+a second ONNX Runtime to the application, because two copies export the same symbols; a separate
+benchmark module does link a newer runtime (1.29 with QNN/XNNPACK) but is packaged as its own APK.
 
 ### 2.3 Android audio playback
 
@@ -172,8 +174,9 @@ ExoPlayer's `PlaybackParameters`) and in the multi-track path (inside the mixer'
 
 ### 2.4 Related applications
 
-Commercial applications such as Moises and LALAL.AI perform separation in the cloud; they offer
-better models and more stems, but require uploading the user's audio. Desktop tools such as
+Commercial applications such as Moises and LALAL.AI offer separation as a service, processing audio
+on their servers behind a subscription; they can afford larger models and more stems, but the
+user's audio leaves the device. Desktop tools such as
 Ultimate Vocal Remover run state-of-the-art models locally but are not phone applications.
 NeuralStem occupies the middle ground: strictly offline, phone-native, with deliberately modest
 quality but immediate integration into playback, playlists and background media controls.
@@ -237,7 +240,7 @@ Four principles shaped the implementation, and most of the architecture follows 
 | Native | NDK / CMake | 30.0.16248370 / 4.1.2 |
 | Playback | Media3 / ExoPlayer + custom `StemMixer` | 1.11.1 |
 | Time/pitch | Sonic (default), Rubber Band (optional, GPL) | — |
-| Inference | sherpa-onnx + ONNX Runtime | sherpa-onnx 1.13.8 · ORT 1.22.0 |
+| Inference | sherpa-onnx + ONNX Runtime | sherpa-onnx 1.13.8 (bundles ORT 1.28.2) |
 | Concurrency | Kotlin Coroutines | 1.11.0 |
 | Background | `MediaSessionService` + `dataSync` foreground service | — |
 
@@ -539,8 +542,9 @@ Two UI behaviours deserve mention because they are where the separation state be
 
 The native layer is deliberately thin: a JNI bridge that creates and frees sherpa-onnx and ONNX
 Runtime sessions, copies input/output tensors, and exposes a small C API to Kotlin. Model files
-are memory-mapped or read into sessions at start-up; inference runs on the CPU with the number of
-threads chosen from the device's core count.
+are memory-mapped or read into sessions at start-up; inference runs on the CPU with a fixed thread count:
+four threads for the sherpa-onnx paths and six for Demucs, which a device benchmark found to be the
+sweet spot (eight threads was about 60% slower, because the scheduler spilled onto efficiency cores).
 
 The AVS3-P3 decoder is **not** part of the repository. Its reference implementation is distributed
 under the UWA code-sharing policy, which forbids redistribution to non-members and grants no
@@ -630,8 +634,8 @@ worth recording:
   stabilise the duration separately.
 - **Emission rate is a UI decision.** The waveform is drawn in a `Canvas` that invalidates every
   frame, but the data feeding it is throttled: 50 envelope points per second are enough, and the
-  emitter was moved from 300 ms to 100 ms only after measuring that the extra updates did not cost
-  noticeable recomposition time.
+  emitter was moved from 300 ms to 100 ms; the result was checked on a device, because the extra
+  updates could have cost recomposition time.
 
 #### 5.7.5 Audio APIs
 
@@ -656,7 +660,8 @@ inferred from `isPlaying`, which is unreliable in multi-track mode.
 **Table 9.** Packaging and compatibility decisions.
 
 Two compatibility details deserve mention. First, the native sherpa-onnx libraries are not aligned
-for 16 KB memory pages, which Android 15+ requires for new applications; the project uses
+for 16 KB memory pages, which devices running Android 15+ with 16 KB pages require and which Google
+Play began enforcing during 2025; the project uses
 `useLegacyPackaging` and documents the limitation rather than silently shipping a package that
 fails on some devices. Second, the release build contains no model weights: the APK is 14–27 MB,
 while a single Demucs model is 172 MB. Models are downloaded once, verified by SHA-256 and byte
@@ -671,7 +676,7 @@ deletes them.
 ### 6.1 Invariant-driven development
 
 The project's approach to correctness is unusual for a student project and is, in hindsight, the
-main reason it remained maintainable through 514 commits. Instead of relying on code review to
+main reason it remained maintainable through more than 500 commits. Instead of relying on code review to
 rediscover concurrency rules, the rules are written down as numbered invariants, each with:
 
 - the rule itself;
@@ -685,8 +690,8 @@ release/safety (L1–L2). The document is updated in the same commit that change
 
 ### 6.2 Audits and remediation
 
-Two structured audits were run during development (v0.2.42–v0.2.49 and v0.2.60), producing 6 P0,
-14 P1 and 41 P2 findings. The remediation board (`docs/REMEDIATION_STATUS.md`) tracks each finding
+Two structured audits were run during development. The first (v0.2.42–v0.2.49) produced 6 P0 and
+12 P1 findings; the second (v0.2.60) produced 2 P1 and 20 P2 findings. The remediation board (`docs/REMEDIATION_STATUS.md`) tracks each finding
 with a status, the version that fixed it, and a verification level ranging from "code change, not
 tested" (V0) to "fault injection plus regression test" (V3). Two findings were deliberately kept:
 one NCM permission needed for the optional build, and one known limitation of the third-party
@@ -774,7 +779,7 @@ different problems, and the report treats them separately because the right resp
 
 | | NCM containers | AVS3-P3 codec |
 |---|---|---|
-| What it is | proprietary encrypted container used by NetEase Cloud Music for local files | Chinese national audio coding standard (Audio Vivid) |
+| What it is | proprietary encrypted container used by NetEase Cloud Music for local files | AVS3-series audio coding standard, marketed as Audio Vivid |
 | The obstacle | encryption and anti-circumvention law | codec licence: the reference implementation is non-redistributable |
 | What the project does | own MIT parser, opt-in build flag, not in release | no binaries; optional user-side build; `dlopen` bridge |
 | What the project does not do | ship it in release; distribute keys; run a decryption service | redistribute source or binaries; bundle a decoder |
@@ -786,12 +791,13 @@ different problems, and the report treats them separately because the right resp
 
 `.ncm` is the container that the NetEase Cloud Music client uses for locally stored tracks. The
 vendor does not document it, but community analysis is public, and the project's parser is its own
-implementation (MIT, `app/src/ncm/`), compiled only when the build is invoked with
+implementation (`app/src/ncm/`, documented as MIT at the module level although the project as a
+whole is GPL-3.0-or-later), compiled only when the build is invoked with
 `-Pwith_ncm=true`. The public release does not contain it and neither does the default CI build.
 
 The legal issue is not the container format itself but the act of circumventing a technical
 protection measure. Anti-circumvention provisions exist in several jurisdictions — for example
-17 U.S.C. §1201 in the United States, Article 6 of the EU InfoSoc Directive, and Article 49 of the
+17 U.S.C. § 1201 in the United States, Article 6 of Directive 2001/29/EC (the InfoSoc Directive), and Article 49 of the
 Copyright Law of the People's Republic of China (2020 revision) — and personal-use exceptions differ between them.
 A tool whose primary purpose is to remove such protection is treated differently from one that reads
 a file the user already holds; the boundary is fact-specific and jurisdictional.
@@ -808,8 +814,10 @@ so, rather than to pretend the question does not exist.
 
 #### 6.6.3 AVS3-P3: a licensing constraint, not a technical one
 
-AVS3-P3 (marketed as Audio Vivid) is a Chinese national audio coding standard. Its reference
-implementation is distributed under the UWA code-sharing policy, which restricts use to members,
+AVS3-P3 (marketed as Audio Vivid) is an audio coding standard in the AVS3 series, developed in
+China through the AVS working group. Its reference
+implementation is distributed under the UWA code-sharing policy; as summarised in the upstream
+project's notes and in this project's licensing analysis, that policy restricts use to members,
 forbids redistribution except conditional forwarding between a member and its own downstream
 customers, is non-transferable and grants no patent licence. The project is not a UWA member, so it
 cannot lawfully ship the decoder, in source or binary form.
@@ -1040,8 +1048,9 @@ Future work falls into three groups:
 2. A. Défossez, N. Usunier, L. Bottou, F. Bach. *Music Source Separation in the Waveform Domain.*
    arXiv:1911.13254, 2019. <https://github.com/facebookresearch/demucs>
 3. A. Défossez. *Hybrid Spectrogram and Waveform Source Separation.* arXiv:2111.03600, 2021.
-4. Y. Mitsufuji, G. Fabbro, S. Uhlich, F.-R. Stöter, A. Défossez, M. Kim, W. Choi, C.-Y. Chung,
-   J. Y. Lee. *Music Demixing Challenge 2021.* arXiv:2108.13559, 2021.
+4. Y. Mitsufuji, G. Fabbro, S. Uhlich, F.-R. Stöter, A. Défossez, M. Kim, W. Choi, C.-Y. Yu,
+   K.-W. Cheuk. *Music Demixing Challenge 2021.* arXiv:2108.13559, 2021; Frontiers in Signal
+   Processing 1:808395, 2022.
 5. Anjok07. *Ultimate Vocal Remover (UVR).* <https://github.com/Anjok07/ultimatevocalremovergui>
 6. k2-fsa. *sherpa-onnx: speech and audio processing with ONNX Runtime.*
    <https://github.com/k2-fsa/sherpa-onnx>
@@ -1052,7 +1061,9 @@ Future work falls into three groups:
 10. Breakfast Quay. *Rubber Band Library.* <https://breakfastquay.com/rubberband/>
 11. Android Developers. *AudioTrack*, *MediaSessionService*, *Storage Access Framework*,
     *android.media.audiofx.Equalizer.* <https://developer.android.com>
-12. Project repository, architecture and remediation documents.
+12. UWA. *Audio Vivid reference code and the UWA code-sharing policy.*
+    <http://theuwa.com/tech/faq.html>
+13. Project repository, architecture and remediation documents.
     <https://github.com/MoeField/NeuralStem>
 
 ---

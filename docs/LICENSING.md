@@ -2,9 +2,10 @@
 
 > 本文件说明哪些内容属于本项目原创 MIT、哪些是第三方、哪些**绝不能**进仓库。
 
-## 1. 本项目原创（MIT）
+## 1. 本项目原创
 
-仓库根目录 `LICENSE` 为 MIT。以下均为原创代码：
+仓库根目录 `LICENSE` 为 **GPL-3.0-or-later**（v0.4.0 起）；`v0.3.2` 及更早的 tag
+仍按 MIT 提供（`LICENSE-MIT`）。以下均为本项目原创代码：
 
 - Kotlin/Compose 应用层：播放器、多轨、EQ、波形、分离档位、边分离边播、歌单/导出等。
 - 分离与流式播放实现：`StreamingSeparator`、`SegmentedSeparator`、`StemPcmRingBuffer`、`StemPcmDataSource` 等。
