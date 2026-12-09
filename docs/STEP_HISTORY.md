@@ -1,3 +1,14 @@
+## v0.4.7（2026-12-10）：界面文案本地化
+
+- **英文界面残留中文**（真机截图时发现）：
+  - 分离页「First 19 秒 not separated」——`formatDuration` 硬编码「小时/分/秒」；
+  - 混音/分离页的 stem 名「人声/伴奏/鼓/贝斯/其他」——`AppShell.stemLabel` 写死。
+- 修：两者都改为 string resources（`values/` 与 `values-en/`），中文文案不变；
+  `formatDuration` 改为 `@Composable` + `stringResource`。
+- 验证：JVM **534/0**；CI 三 job 全绿；真机（BLUEFOX BF00A / Android 16）英文界面复核。
+- 已知残留：模型目录里的模型显示名仍是中文（如「Spleeter 2 轨（人声 + 伴奏）」），
+  属于数据/品牌名，另行处理。
+
 ## v0.4.6（2026-12-09）：PCM 竞态收尾 + ARM64 本机构建 + 课程报告
 
 - **发布**：GitHub Release v0.4.6，三个 APK（arm64 / universal / x86_64）；JVM **534/0**。
