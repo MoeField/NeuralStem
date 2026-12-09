@@ -792,7 +792,7 @@ implementation (MIT, `app/src/ncm/`), compiled only when the build is invoked wi
 The legal issue is not the container format itself but the act of circumventing a technical
 protection measure. Anti-circumvention provisions exist in several jurisdictions — for example
 17 U.S.C. §1201 in the United States, Article 6 of the EU InfoSoc Directive, and Article 49 of the
-Copyright Law of the People's Republic of China — and personal-use exceptions differ between them.
+Copyright Law of the People's Republic of China (2020 revision) — and personal-use exceptions differ between them.
 A tool whose primary purpose is to remove such protection is treated differently from one that reads
 a file the user already holds; the boundary is fact-specific and jurisdictional.
 
