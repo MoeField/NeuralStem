@@ -85,18 +85,15 @@ This report makes the following contributions:
   inter-stem drift.
 - **A streaming separation pipeline with an "edge" mode** that pre-allocates the full-length WAV,
   writes stems progressively, and switches playback over as soon as a gate threshold is reached.
-- **A shared PCM cache with a single-decode optimization**: one decode pass feeds both the waveform
+- **A shared PCM cache with a single-decode optimisation**: one decode pass feeds both the waveform
   and the playback/separation cache, reducing first-waveform latency from more than ten seconds to
   one or two.
 - **An invariant-based engineering process**: the non-obvious concurrency rules are written down as
   numbered invariants (I1–I5, J1–J4, K1–K4, L1–L2), each regression leaves either a test or a
   documented invariant, and a public remediation board tracks audit findings.
-- **A deliberate interface concept** (Section 5.5): a record-deck player, colour used as a
-  semantic channel rather than decoration, and a separation flow that exposes slow progress
-  honestly instead of hiding it.
-- **An Android-specific integration study** (Section 5.7): which components exist, how the
-  service survives backgrounding and process death, which permissions are requested and why,
-  how Compose state is kept out of the playback path, and how the APK is packaged.
+- **A product and platform study** (Sections 5.5 and 5.7): a record-deck interface in which colour
+  carries meaning, a separation flow that exposes slow progress honestly, and an account of how the
+  app fits Android's component, permission and background-execution models.
 - **A verification story that includes negative evidence**: mutation testing of the cache code, an
   independently built ARM64 toolchain, and explicit reporting of what the test suite does *not*
   cover.
@@ -320,9 +317,9 @@ two structural decisions that most of the concurrency rules depend on.
 
 ### 4.5 Invariants
 
-The architecture document defines seventeen numbered invariants. They are the project's most
-valuable design artefact because they encode failures that are expensive to rediscover. A
-selection follows; the full list is in `docs/ARCHITECTURE.md`.
+The architecture document defines fifteen numbered invariants. They are the project's most
+valuable design artefact because they encode failures that are expensive to rediscover; the table
+below summarises each rule together with the failure it prevents.
 
 | ID | Invariant | Failure it prevents |
 |---|---|---|
@@ -342,7 +339,7 @@ selection follows; the full list is in `docs/ARCHITECTURE.md`.
 | L1 | Release builds are signed, versioned from tags, and free of UWA binaries | Broken auto-update, licence breach |
 | L2 | External inputs are gated to the app's own UID and debug builds | Attack surface in release |
 
-**Table 7.** Core invariants (abridged).
+**Table 7.** Core invariants.
 
 ---
 
@@ -416,7 +413,7 @@ Separation is a sequence of asynchronous steps with cancellation at every stage.
 letting each screen manage its own flags, the project models the process as a domain: a single
 actor receives events, a pure reducer computes the next snapshot, and effects (decode, infer,
 write) are executed outside the actor and fed back as events. The reducer is pure, so the entire
-state machine is unit-testable without a device; 38 reducer tests cover the transition table,
+state machine is unit-testable without a device; 63 reducer tests cover the transition table,
 including cancellation races and stale-job events.
 
 States: `Idle → Decoding → Separating → Finished | Failed | Stopped`, with `Stopping` as an
@@ -493,7 +490,7 @@ exactly that state.
 The manifest is written after the audio files are flushed and fsynced, then renamed atomically; a
 cache hit is only accepted when both the audio and the manifest agree.
 
-### 5.3 Shared PCM cache and the single-decode optimization
+### 5.3 Shared PCM cache and the single-decode optimisation
 
 #### 5.3.1 Why a PCM cache
 
@@ -568,7 +565,9 @@ That rule is the core of the visual design:
 - **coral** = the physical metaphor (the tonearm), deliberately distinct from the data colours.
 
 The shell has five destinations — Playlists, Player, Separate, Mix, Settings — ordered so that
-listening comes first and configuration last.
+listening comes first and configuration last. The interface is bilingual (English and Chinese): all
+user-facing strings, including the model catalogue, licence notices and error messages, live in
+Android string resources and follow the system or per-app language.
 
 #### 5.5.2 The player as a record deck
 
@@ -637,11 +636,10 @@ and transcribing a bass line by isolating it. Existing tools for that either upl
 server or assume a desktop, so the design brief became: **a player that happens to separate, rather
 than a separation tool that happens to play**.
 
-That inversion explains most of the product decisions: separation runs in the background of a normal
-listening session, the player is fully usable before any model is downloaded, models are optional and
-swappable, and nothing requires an account or a network. The constraint that separation is slow is
-not hidden from the user; it is designed around (tier selection, "separate while playing", honest
-coverage), which is also where most of the engineering effort described in Section 5.2 went.
+That inversion explains most of the product decisions: separation runs inside a normal listening
+session, the player works before any model is downloaded, models are optional and swappable, and
+nothing requires an account or a network. Slowness is not hidden but designed around — tier
+selection, "separate while playing", honest coverage — which is where most of the effort went.
 
 ### 5.6 Native layer
 
@@ -739,8 +737,7 @@ worth recording:
   stabilise the duration separately.
 - **Emission rate is a UI decision.** The waveform is drawn in a `Canvas` that invalidates every
   frame, but the data feeding it is throttled: 50 envelope points per second are enough, and the
-  emitter was moved from 300 ms to 100 ms; the result was checked on a device, because the extra
-  updates could have cost recomposition time.
+  emitter was moved from 300 ms to 100 ms after checking the recomposition cost on a device.
 
 #### 5.7.5 Audio APIs
 
@@ -755,7 +752,7 @@ inferred from `isPlaying`, which is unreliable in multi-track mode.
 
 | Decision | Rationale | Cost |
 |---|---|---|
-| ABI splits for `arm64-v8a` and `x86_64` | 14 MB and 15 MB instead of 27 MB universal | two artefacts to publish |
+| ABI splits for `arm64-v8a` and `x86_64` | 15.5 MB and 16.5 MB instead of 29.3 MB universal | two artefacts to publish |
 | R8 + resource shrinking on release | removes unused Kotlin/AndroidX code | keep rules for JNI entry points and reflection |
 | Debug-only components in `src/debug` | test hooks never reach release | build variant wiring |
 | Vendored sherpa AAR and prebuilt ORT libraries | reproducible builds without network at build time | ~70 MB in the repository |
@@ -771,11 +768,10 @@ Play began enforcing during 2025; the project uses
 fails on some devices. The practical consequence is a distribution constraint rather than a runtime
 one: a submission that must satisfy Google Play's 16 KB requirement would need the vendored
 libraries rebuilt or replaced, so this build targets devices whose loader still accepts 4 KB-aligned
-libraries and says so. Second, the release build contains no model weights: the APK is 14–27 MB,
+libraries and says so. Second, the release build contains no model weights: the APK is 15–29 MB,
 while a single Demucs model is 172 MB. Models are downloaded once, verified by SHA-256 and byte
 length, and stored in app-private storage — which also means that uninstalling the application
 deletes them.
-
 
 ---
 
@@ -792,7 +788,7 @@ rediscover concurrency rules, the rules are written down as numbered invariants,
 - the failure mode it prevents;
 - the test or probe that guards it.
 
-There are 17 invariants across playback (I1–I5), separation (J1–J4), persistence (K1–K4) and
+There are 15 invariants across playback (I1–I5), separation (J1–J4), persistence (K1–K4) and
 release/safety (L1–L2). The document is updated in the same commit that changes an invariant, and
 `docs/REVIEW_CONVENTIONS.md` makes this a review gate.
 
@@ -859,9 +855,8 @@ to keep it from rotting. It earned its place immediately: the first run failed o
 script's author could not observe on a root shell (missing SDK subdirectories, and the runner's
 PATH exposing an older JDK), both fixed within the hour.
 
-A third, non-obvious value of the ARM64 job is that it exercises a *different build topology* from
-the x86-64 job — different SDK layout, different `aapt2` binary, different JDK installation — which
-is a cheap way to catch accidental dependence on one environment.
+It also exercises a different build topology (SDK layout, `aapt2` binary, JDK), which catches
+accidental dependence on one environment.
 
 ### 6.5 Licensing as an engineering constraint
 
@@ -930,12 +925,9 @@ forbids redistribution except conditional forwarding between a member and its ow
 customers, is non-transferable and grants no patent licence. The project is not a UWA member, so it
 cannot lawfully ship the decoder, in source or binary form.
 
-The engineering response is to keep the boundary outside the repository:
-
-- no decoder sources or binaries are committed, and CI asserts that release APKs contain none;
-- a MIT-licensed bridge loads an optional `libavs3self.so` with `dlopen` if the user builds it;
-- `tools/fetch-avs3.sh` fetches the upstream sources locally, outside version control;
-- the public build rejects `av3a` tracks at import with an explanation; everything else works.
+The engineering response keeps the boundary outside the repository, in the arrangement described
+in Section 5.6: no decoder sources or binaries are committed, the MIT-licensed bridge loads a
+user-built `libavs3self.so` at runtime, and the public build rejects `av3a` tracks at import.
 
 This is unrelated to content protection: nothing is decrypted or circumvented. The constraint is
 copyright and patent licensing, and the correct response is graceful degradation rather than
@@ -943,16 +935,11 @@ shipping a binary the project has no right to distribute.
 
 #### 6.6.4 How this report discusses them
 
-The report deliberately stops at the architectural level: it names the formats, explains why they are
-constrained, and describes how the software isolates itself from them. It does not reproduce keys,
-algorithms or step-by-step extraction procedures, and it makes no claim about the legality of any
-particular use beyond the narrow position stated above. Where the project's own documentation is
-uncertain — for instance about whether a given jurisdiction treats personal-use extraction as
-permitted — the report says so instead of resolving it.
-
-For the defence, that is also the practical advice: state the position, show the isolation
-mechanism, and be explicit about what is unknown.
-
+The report deliberately stops at the architectural level: it names the formats, explains why they
+are constrained, and describes how the software isolates itself from them. It does not reproduce
+keys, algorithms or step-by-step extraction procedures, and it claims nothing about the legality of
+any particular use beyond the narrow position above; where the project's own analysis is uncertain,
+the report says so instead of resolving it.
 
 ---
 
@@ -985,11 +972,9 @@ evidence, which is either a test class or a device probe protocol.
 
 **Table 14.** Functional requirements against implementation and evidence.
 
-A representative device smoke checklist covers: single-track import and playback; 2- and 4-stem
-separation with automatic switch to multi-track; per-stem volume/mute/solo; exit to original track;
-edge separation with seeks into the grey zone; rotation and activity recreation; playlist
-next/previous/delete/reorder and cold-start resume; export with no pending MediaStore rows and no
-`(1)` duplicates; and release-tag checks (version code, signature, absence of UWA binaries).
+A device smoke checklist covers import and playback, 2- and 4-stem separation with the automatic
+switch, per-stem controls, edge separation with grey-zone seeks, rotation and process death,
+playlist editing and cold-start resume, export without pending rows, and the release-tag checks.
 
 ### 7.2 Test suite results
 
@@ -1082,7 +1067,7 @@ by a second two-hour run.
 | Test-only incremental run | < 2 s |
 | ARM64 CI job, from an empty SDK to 534 passing tests | 3 min 40 s |
 | x86-64 CI job (tests + lint + NCM + androidTest compile + lintVital) | ≈8 min |
-| Release APK sizes (arm64 / universal / x86-64) | 14 MB / 27 MB / 15 MB |
+| Release APK sizes (arm64 / universal / x86-64) | 15.5 MB / 29.3 MB / 16.5 MB |
 
 **Table 18.** Build and CI measurements (this report, December 2026).
 
@@ -1109,9 +1094,9 @@ document's numbered rules. They made review tractable ("does this change violate
 regressions cheaper to fix, and they gave new contributors a way to understand why the code looks
 the way it does.
 
-**Owning the audio clock.** The decision to mix all stems in one `AudioTrack` was forced by a
-measured failure (800–890 ms drift). It also simplified everything downstream: seeking, speed,
-pitch, EQ and resume all operate on one position instead of four.
+**Owning the audio clock.** Mixing all stems in one `AudioTrack` was forced by a measured failure
+(800–890 ms drift) and simplified everything downstream: seeking, speed, pitch, EQ and resume all
+operate on one position instead of four.
 
 **Testing pure logic, isolating the platform.** Treating AudioTrack and the separation repository
 as injectable interfaces turned two of the hardest subsystems into deterministic JVM tests.
@@ -1143,6 +1128,7 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 | No instrumented tests in CI | Platform paths verified manually | Documented; device checklist |
 | AVS3-P3 unsupported in release | Those tracks cannot play | Import is rejected with an explanation; bridge available for local builds |
 | MP3 seek stutter on some ROMs | Brief audio glitch on seek | Automatic recovery, documented |
+| Native libraries not 16 KB aligned | Loader may reject them on 16 KB-page devices | `useLegacyPackaging`; documented; would need rebuilt libraries for Play's 16 KB requirement |
 
 **Table 19.** Known limitations.
 
@@ -1152,11 +1138,10 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 
 NeuralStem shows that a fully offline, phone-native stem separation player is feasible in a
 course-project timeframe if the architecture is built around the constraints instead of around the
-model. The central engineering result is architectural rather than algorithmic: one audio clock for
-all stems, a separation pipeline that is honest about partial coverage, and a cache designed for
-concurrent adoption. These decisions produced a system that has run for two hours under injected
-faults with zero crashes, passes 534 regression tests on two architectures, and can separate a
-four-minute song roughly eight times faster than realtime on a mid-range phone.
+model. The central result is architectural rather than algorithmic — one audio clock for all stems,
+a pipeline honest about partial coverage, and a cache designed for concurrent adoption — and it
+produced a system that survived a two-hour fault-injected soak, passes 534 regression tests on two
+architectures, and separates a four-minute song roughly eight times faster than realtime.
 
 The work also has clear limits. The quality ceiling is set by the models available for CPU
 inference, the platform-facing paths are not covered by automated tests, and the licensing
