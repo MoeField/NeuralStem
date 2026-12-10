@@ -326,7 +326,6 @@
     <string name="sep_err_load_failed">Load failed</string>
     <string name="sep_err_track_changed">The track changed; please retry</string>
     <string name="sep_err_export_on_page">Export is handled on the Separate page</string>
-    <string name="sep_cache_cleared">Cleared %1$d cached entries</string>
     <string name="sep_err_edge_files_missing">Edge-separation output files are missing</string>
     <string name="dl_err_delete">Could not delete the corrupt file %1$s</string>
     <string name="dl_err_rename">Could not rename %1$s to %2$s</string>

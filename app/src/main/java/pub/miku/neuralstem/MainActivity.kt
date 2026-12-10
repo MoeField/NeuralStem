@@ -531,7 +531,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         Log.i("TestCmd", "dlmodel: ${packs.size} 个包 → ${packs.map { it.id }}")
                         downloadJob = lifecycleScope.launch {
-                            val dl = ModelDownloader(filesDir).apply {
+                            val dl = ModelDownloader(filesDir, applicationContext).apply {
                                 proxyProvider = { SettingsRepository(application).downloadProxy }
                             }
                             val pref = SettingsRepository(application).modelSourcePreference

@@ -1,5 +1,9 @@
 package pub.miku.neuralstem.settings
 
+import android.content.Context
+import androidx.annotation.StringRes
+import pub.miku.neuralstem.R
+
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
@@ -32,7 +36,14 @@ import kotlin.math.abs
  * - **进度按字节**（多文件累加），UI 可直接画。
  * - 整个过程跑在调用方协程 → 用户可取消。
  */
-class ModelDownloader(private val filesDir: File) {
+class ModelDownloader(
+    private val filesDir: File,
+    private val appContext: Context? = null,
+) {
+
+    /** 本地化错误文案；无 Context（单测）时回退到通用文案。 */
+    private fun msg(@StringRes res: Int, vararg args: Any): String =
+        appContext?.getString(res, *args) ?: "error"
 
     sealed interface State {
         data object Idle : State
@@ -197,7 +208,7 @@ class ModelDownloader(private val filesDir: File) {
                 }
                 if (target.exists()) {
                     Log.w(TAG, "existing model failed integrity check, re-download: ${target.name}")
-                    if (!target.delete()) throw IOException(context.getString(R.string.dl_err_delete, target.name))
+                    if (!target.delete()) throw IOException(msg(R.string.dl_err_delete, target.name))
                 }
 
                 val part = File(dir, "${f.fileName}.part")
@@ -210,7 +221,7 @@ class ModelDownloader(private val filesDir: File) {
                 // 已经下满（可能上次在 rename 前失败）：直接校验；哈希失败会删掉重来。
                 if (f.expectedBytes > 0L && part.length() >= f.expectedBytes) {
                     verifySha256(part, f)
-                    if (!part.renameTo(target)) throw IOException(context.getString(R.string.dl_err_rename, part.name, target.name))
+                    if (!part.renameTo(target)) throw IOException(msg(R.string.dl_err_rename, part.name, target.name))
                     continue
                 }
 
@@ -242,7 +253,7 @@ class ModelDownloader(private val filesDir: File) {
                 }
                 verifySha256(part, f)
                 if (!part.renameTo(target)) {
-                    throw IOException(context.getString(R.string.dl_err_rename, part.name, target.name))
+                    throw IOException(msg(R.string.dl_err_rename, part.name, target.name))
                 }
             }
             setState(pack, State.Done(base))
@@ -270,11 +281,11 @@ class ModelDownloader(private val filesDir: File) {
         return when {
             chain.any { it is UnknownHostException } ||
                 chain.any { it.javaClass.simpleName.contains("GaiException") } ->
-                context.getString(R.string.dl_err_dns)
+                msg(R.string.dl_err_dns)
             chain.any { it is SocketTimeoutException } ->
-                context.getString(R.string.dl_err_timeout)
+                msg(R.string.dl_err_timeout)
             msg.contains("HTTP 4") ->
-                context.getString(R.string.dl_err_server, msg)
+                msg(R.string.dl_err_server, msg)
             else -> msg
         }
     }
@@ -332,7 +343,7 @@ class ModelDownloader(private val filesDir: File) {
         if (!actual.equals(f.sha256, ignoreCase = true)) {
             runCatching { part.delete() }
             throw IOException(
-                context.getString(R.string.dl_err_sha, f.fileName) +
+                msg(R.string.dl_err_sha, f.fileName) +
                     "expected=${f.sha256} actual=$actual",
             )
         }
@@ -386,7 +397,7 @@ class ModelDownloader(private val filesDir: File) {
                     c.disconnect()
                     handle?.dispose()
                     if (loc.isNullOrBlank() || ++hops > 5) {
-                        throw IOException(context.getString(R.string.dl_err_redirect, code, loc))
+                        throw IOException(msg(R.string.dl_err_redirect, code, loc))
                     }
                     url = if (loc.startsWith("http")) loc else URL(URL(url), loc).toString()
                     continue

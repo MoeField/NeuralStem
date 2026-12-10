@@ -333,7 +333,6 @@
     <string name="sep_err_load_failed">载入失败</string>
     <string name="sep_err_track_changed">当前曲已切换，请重试</string>
     <string name="sep_err_export_on_page">导出由分离页处理</string>
-    <string name="sep_cache_cleared">已清理 %1$d 个缓存</string>
     <string name="sep_err_edge_files_missing">边分离结果文件缺失</string>
     <string name="dl_err_delete">无法删除损坏文件 %1$s</string>
     <string name="dl_err_rename">无法重命名 %1$s → %2$s</string>

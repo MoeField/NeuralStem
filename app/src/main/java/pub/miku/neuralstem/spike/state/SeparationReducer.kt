@@ -619,7 +619,7 @@ object SeparationReducer {
                     ReduceResult(
                         s.copy(
                             job = job.copy(operation = null),
-                            lastError = SeparationMessages.LOAD_TIMEOUT,
+                            lastError = "load timeout",
                         ),
                         listOf(SeparationEffect.Notify(SeparationMessages.LOAD_TIMEOUT)),
                     )
@@ -631,7 +631,7 @@ object SeparationReducer {
                 ReduceResult(
                     s.copy(
                         job = job.copy(operation = op.copy(workerAlive = true)),
-                        lastError = SeparationMessages.CANCEL_SLOW,
+                        lastError = "cancelling",
                     ),
                     listOf(SeparationEffect.Notify(SeparationMessages.CANCEL_SLOW)),
                 )
@@ -640,11 +640,11 @@ object SeparationReducer {
             OperationKind.DECODING -> {
                 if (job.operation !is Operation.Decoding) return ReduceResult(s)
                 val failed = job.copy(
-                    lifecycle = Lifecycle.Failed(SeparationMessages.DECODE_TIMEOUT),
+                    lifecycle = Lifecycle.Failed("decode timeout"),
                     operation = null,
                 )
                 ReduceResult(
-                    s.copy(job = failed, lastError = SeparationMessages.DECODE_TIMEOUT),
+                    s.copy(job = failed, lastError = "decode timeout"),
                     listOf(
                         // P2-7：先 cancel repo/native，否则解码超时后底层仍后台跑满。
                         SeparationEffect.CancelJob(job.jobId),
@@ -659,11 +659,11 @@ object SeparationReducer {
                 // P2-8：分离块会持续发 Running 进度；120s 无进度视为卡死，
                 //   不能只 Notify（旧行为单发告警后永不 re-arm，job 永远挂 Running）。
                 val failed = job.copy(
-                    lifecycle = Lifecycle.Failed(SeparationMessages.STALLED),
+                    lifecycle = Lifecycle.Failed("stalled"),
                     operation = null,
                 )
                 ReduceResult(
-                    s.copy(job = failed, lastError = SeparationMessages.STALLED),
+                    s.copy(job = failed, lastError = "stalled"),
                     listOf(
                         SeparationEffect.CancelJob(job.jobId),
                         SeparationEffect.StopForeground(job.jobId),
@@ -677,7 +677,7 @@ object SeparationReducer {
                 ReduceResult(
                     s.copy(
                         job = job.copy(operation = Operation.Backfilling(job.jobId)),
-                        lastError = SeparationMessages.STALLED,
+                        lastError = "stalled",
                     ),
                     listOf(SeparationEffect.Notify(SeparationMessages.STALLED)),
                 )

@@ -79,7 +79,7 @@ class ModelDownloadManager private constructor(
         fun get(app: Application): ModelDownloadManager =
             instance ?: synchronized(this) {
                 instance ?: ModelDownloadManager(
-                    downloader = ModelDownloader(app.filesDir).apply {
+                    downloader = ModelDownloader(app.filesDir, app).apply {
                         proxyProvider = { SettingsRepository(app).downloadProxy }
                     },
                     scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
