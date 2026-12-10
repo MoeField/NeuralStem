@@ -346,4 +346,10 @@
     <string name="avs3_err_ncm_failed">NCM 处理失败</string>
     <string name="avs3_err_no_decoder">此构建未包含 AVS3 解码器</string>
     <string name="avs3_err_decode_failed">解码失败</string>
+    <string name="sep_err_failed_generic">分离失败</string>
+    <string name="avs3_err_prepare_null">解码器初始化返回空</string>
+    <string name="avs3_err_unknown_type">未知返回类型 %1$s</string>
+    <string name="title_encrypted">[加密]</string>
+    <string name="title_unknown">[未知]</string>
+    <string name="sep_failed_unknown">分离失败</string>
 </resources>

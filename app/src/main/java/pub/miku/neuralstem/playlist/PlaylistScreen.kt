@@ -423,6 +423,12 @@ fun PlaylistScreen(
 
                                     // 拆成「歌名 / 艺人 + 状态」两行（见 TrackTitleFormatter）
                                     val fmt = TrackTitleFormatter.format(t.title)
+                                    val badgeText = when (fmt.badge) {
+                                        TrackTitleFormatter.Badge.NEEDS_DECODE -> stringResource(R.string.title_needs_decode)
+                                        TrackTitleFormatter.Badge.ENCRYPTED -> stringResource(R.string.title_encrypted)
+                                        TrackTitleFormatter.Badge.UNKNOWN -> stringResource(R.string.title_unknown)
+                                        TrackTitleFormatter.Badge.NONE -> ""
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             (if (isCurrent) "▶ " else "") + fmt.title,
@@ -432,11 +438,11 @@ fun PlaylistScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (fmt.hasArtist || fmt.badge.isNotEmpty()) {
+                                        if (fmt.hasArtist || badgeText.isNotEmpty()) {
                                             Text(
                                                 listOfNotNull(
                                                     fmt.artist.ifBlank { null },
-                                                    fmt.badge.ifBlank { null },
+                                                    badgeText.ifBlank { null },
                                                 ).joinToString("  "),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -24,10 +24,16 @@ import java.io.File
  * - 旧数据无 `isDefault`/进度字段 → 默认值。
  * - **若无"默认歌单" → 自动创建一个并持久化**（保证"不切歌单就进默认歌单"成立）。
  */
-class PlaylistStore internal constructor(private val dir: File) {
+class PlaylistStore internal constructor(
+    private val dir: File,
+    private val defaultListName: String = DEFAULT_LIST_NAME,
+) {
 
     /** 生产入口；[dir] 重载供 JVM 单测（不依赖 Application.filesDir）。 */
-    constructor(app: Application) : this(app.filesDir)
+    constructor(app: Application) : this(
+        app.filesDir,
+        app.getString(pub.miku.neuralstem.R.string.playlist_default_name),
+    )
 
     /** 歌单类型：文件选择 / 文件夹。 */
     enum class ListType { FILE, FOLDER }
@@ -203,13 +209,13 @@ class PlaylistStore internal constructor(private val dir: File) {
             // 规范默认歌单：FILE 类型、不可删、名为"默认歌单"
             return list.map {
                 if (it.isDefault) {
-                    it.copy(type = ListType.FILE, isDefault = true, name = DEFAULT_LIST_NAME)
+                    it.copy(type = ListType.FILE, isDefault = true, name = defaultListName)
                 } else it
             }
         }
         val def = Playlist(
             id = DEFAULT_LIST_ID,
-            name = DEFAULT_LIST_NAME,
+            name = defaultListName,
             type = ListType.FILE,
             isDefault = true,
         )

@@ -726,7 +726,7 @@ fun SeparationScreen(
                 }
             }
             SeparationUi.Phase.FAILED -> Text(
-                stringResource(R.string.sep_failed, domainUi?.failedMessage ?: "分离失败"),
+                stringResource(R.string.sep_failed, domainUi?.failedMessage ?: stringResource(R.string.sep_failed_unknown)),
                 color = MaterialTheme.colorScheme.error,
             )
             SeparationUi.Phase.CANCELLING -> Text(

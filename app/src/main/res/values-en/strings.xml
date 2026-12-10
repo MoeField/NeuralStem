@@ -339,4 +339,10 @@
     <string name="avs3_err_ncm_failed">NCM processing failed</string>
     <string name="avs3_err_no_decoder">This build does not include the AVS3 decoder</string>
     <string name="avs3_err_decode_failed">Decoding failed</string>
+    <string name="sep_err_failed_generic">Separation failed</string>
+    <string name="avs3_err_prepare_null">The decoder returned no session</string>
+    <string name="avs3_err_unknown_type">Unknown return type: %1$s</string>
+    <string name="title_encrypted">[encrypted]</string>
+    <string name="title_unknown">[unknown]</string>
+    <string name="sep_failed_unknown">Separation failed</string>
 </resources>

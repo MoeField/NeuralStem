@@ -1,5 +1,7 @@
 package pub.miku.neuralstem.player
 
+import pub.miku.neuralstem.R
+
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -115,7 +117,7 @@ object Avs3Bridge {
     ): Prepared {
         val clsName = "pub.miku.neuralstem.experimental.ncm.NcmPlaybackCoordinator"
         if (runCatching { Class.forName(clsName) }.isFailure) {
-            return Prepared.Failed("此构建未包含 NCM 支持")
+            return Prepared.Failed(app.getString(R.string.avs3_err_no_ncm))
         }
         return runCatching {
             val cls = Class.forName(clsName)
@@ -151,7 +153,7 @@ object Avs3Bridge {
                 object : kotlin.jvm.functions.Function0<Boolean> {
                     override fun invoke(): Boolean = shouldCancel()
                 },
-            ) ?: return Prepared.Failed("prepare 返回 null")
+            ) ?: return Prepared.Failed(app.getString(R.string.avs3_err_prepare_null))
 
             val rc = res.javaClass
             when (rc.simpleName) {
@@ -159,11 +161,11 @@ object Avs3Bridge {
                 "Failed" -> Prepared.Failed(
                     rc.getMethod("getMessage").invoke(res) as? String ?: "未知错误",
                 )
-                else -> Prepared.Failed("未知返回类型 ${rc.simpleName}")
+                else -> Prepared.Failed(app.getString(R.string.avs3_err_unknown_type, rc.simpleName))
             }
         }.getOrElse {
             Log.w(TAG, "prepareNcm 反射失败", it)
-            Prepared.Failed(it.message ?: "NCM 处理失败")
+            Prepared.Failed(it.message ?: app.getString(R.string.avs3_err_ncm_failed))
         }
     }
 
@@ -211,7 +213,7 @@ object Avs3Bridge {
         onProgress: ((String, Int) -> Unit)?,
         shouldCancel: () -> Boolean,
     ): Prepared {
-        if (!available) return Prepared.Failed("此构建未包含 AVS3 解码器")
+        if (!available) return Prepared.Failed(app.getString(R.string.avs3_err_no_decoder))
 
         return runCatching {
             val cls = Class.forName(CLS_COORDINATOR)
@@ -250,7 +252,7 @@ object Avs3Bridge {
                 object : kotlin.jvm.functions.Function0<Boolean> {
                     override fun invoke(): Boolean = shouldCancel()
                 },
-            ) ?: return Prepared.Failed("prepare 返回 null")
+            ) ?: return Prepared.Failed(app.getString(R.string.avs3_err_prepare_null))
 
             // 解包 Prepared.Ready / Failed
             val rc = res.javaClass
@@ -259,11 +261,11 @@ object Avs3Bridge {
                 "Failed" -> Prepared.Failed(
                     rc.getMethod("getMessage").invoke(res) as? String ?: "未知错误",
                 )
-                else -> Prepared.Failed("未知返回类型 ${rc.simpleName}")
+                else -> Prepared.Failed(app.getString(R.string.avs3_err_unknown_type, rc.simpleName))
             }
         }.getOrElse {
             Log.w(TAG, "prepare 反射失败", it)
-            Prepared.Failed(it.message ?: "解码失败")
+            Prepared.Failed(it.message ?: app.getString(R.string.avs3_err_decode_failed))
         }
     }
 }

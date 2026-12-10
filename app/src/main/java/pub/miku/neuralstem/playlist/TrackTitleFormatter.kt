@@ -32,14 +32,17 @@ object TrackTitleFormatter {
     /** 艺人部分的最大长度；超过就不认为是「艺人 - 歌名」格式。 */
     private const val MAX_ARTIST_LEN = 24
 
+    /** 状态后缀（UI 负责本地化）。 */
+    enum class Badge { NONE, NEEDS_DECODE, ENCRYPTED, UNKNOWN }
+
     /** 显示用的两行结构。 */
     data class Formatted(
         /** 歌名（主要信息）。 */
         val title: String,
         /** 艺人（可能为空）。 */
         val artist: String,
-        /** 状态后缀，如 `[需解码]` / `[加密]`；无则空。 */
-        val badge: String,
+        /** 状态后缀，如 `[需解码]` / `[加密]`；无则 [Badge.NONE]。 */
+        val badge: Badge = Badge.NONE,
     ) {
         val hasArtist: Boolean get() = artist.isNotBlank()
     }
@@ -73,13 +76,18 @@ object TrackTitleFormatter {
         return Formatted(title = right, artist = left, badge = badge)
     }
 
-    /** 拆出我们自己加的后缀。 */
-    private fun splitBadge(raw: String): Pair<String, String> {
-        for (b in listOf("[需解码]", "[加密]", "[未知]")) {
-            if (raw.endsWith(" $b")) {
-                return raw.removeSuffix(" $b").trim() to b
+    /** 拆出我们自己加的后缀；返回 (主体, 枚举)。 */
+    private fun splitBadge(raw: String): Pair<String, Badge> {
+        val table = listOf(
+            "[需解码]" to Badge.NEEDS_DECODE,
+            "[加密]" to Badge.ENCRYPTED,
+            "[未知]" to Badge.UNKNOWN,
+        )
+        for ((text, badge) in table) {
+            if (raw.endsWith(" $text")) {
+                return raw.removeSuffix(" $text").trim() to badge
             }
         }
-        return raw to ""
+        return raw to Badge.NONE
     }
 }

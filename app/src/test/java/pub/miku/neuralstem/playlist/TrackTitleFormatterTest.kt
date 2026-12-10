@@ -25,7 +25,7 @@ class TrackTitleFormatterTest {
         val r = TrackTitleFormatter.format("23.exe 初音ミク - Loow [需解码]")
         assertEquals("Loow", r.title)
         assertEquals("23.exe 初音ミク", r.artist)
-        assertEquals("[需解码]", r.badge)
+        assertEquals(TrackTitleFormatter.Badge.NEEDS_DECODE, r.badge)
     }
 
     @Test
@@ -33,7 +33,7 @@ class TrackTitleFormatterTest {
         val r = TrackTitleFormatter.format("かめりあ - 千本桜 [加密]")
         assertEquals("千本桜", r.title)
         assertEquals("かめりあ", r.artist)
-        assertEquals("[加密]", r.badge)
+        assertEquals(TrackTitleFormatter.Badge.ENCRYPTED, r.badge)
     }
 
     @Test
@@ -84,7 +84,7 @@ class TrackTitleFormatterTest {
         val raw = "Titan Chaos League Of Legends - League Of Legends-Take Over Remix " +
             "(所向无前)instrumental（Titan Chaos League Of Legends remix） [需解码]"
         val r = TrackTitleFormatter.format(raw)
-        assertEquals("[需解码]", r.badge)
+        assertEquals(TrackTitleFormatter.Badge.NEEDS_DECODE, r.badge)
         assertTrue(r.title.isNotBlank())
     }
 }

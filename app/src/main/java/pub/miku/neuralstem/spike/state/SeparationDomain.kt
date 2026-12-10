@@ -462,7 +462,13 @@ class SeparationDomain private constructor(private val app: Application) {
                 )
             }
             is SeparationRepository.State.Failed -> {
-                sendDomain(SeparationEvent.Domain.JobFailed(jobId, state.message))
+                Log.w(TAG, "separation failed: ${state.message}")
+                sendDomain(
+                    SeparationEvent.Domain.JobFailed(
+                        jobId,
+                        app.getString(R.string.sep_err_failed_generic),
+                    ),
+                )
                 if (current.kind == SeparationKind.EDGE &&
                     controller.snapshot.value.attachment is AttachmentState.Loaded
                 ) {
