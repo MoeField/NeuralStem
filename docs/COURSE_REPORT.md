@@ -30,8 +30,9 @@ This report describes the system from requirements to evaluation. It presents th
 architecture and the invariants that the implementation is built around, explains the single-clock
 mixer, the streaming/edge separation pipeline, the shared PCM cache and the persistence model,
 and reports the verification results: a 534-case JVM test suite, a two-hour device soak test
-(6 652 operations, 27 forced restarts, zero crashes, zero ANRs), a measured separation throughput
-of approximately 7.9× realtime for the default Spleeter model on a mid-range reference device, and
+(6 652 operations, 27 forced restarts, zero crashes, zero ANRs), a measured end-to-end separation throughput
+of approximately 7.9× realtime for the default Spleeter model on a mid-range reference device
+(the steady-state benchmark the app reports is 8.5×; Section 7.3 explains the difference), and
 a three-job continuous-integration pipeline that runs the same suite on both x86-64 and ARM64
 hosts. It also reports what the project does not do well: there is no instrumented test in CI, the
 quality ceiling is the 2019-era Spleeter model, and the AVS3-P3 decoder cannot be redistributed for
@@ -56,7 +57,7 @@ backgrounded, and the user expects playback to start immediately and never stutt
 NeuralStem was built to explore that space: a fully offline Android player in which a song can be
 separated into stems on the device, and in which those stems then become the audio sources of a
 real-time mixer. The project began in September 2026 and has since gone through more than 500 commits and
-79 tags, with 68 public releases (v0.2.6 to v0.4.5).
+85 tags, with 74 public releases (v0.2.6 to v0.4.11).
 
 ### 1.2 Problem statement
 
@@ -433,7 +434,7 @@ The application ships no model weights. `ModelCatalog` describes 20 model packs:
 
 | Family | Packs | Size per pack | Notes |
 |---|---:|---|---|
-| Spleeter 2-stem (fp16) | 1 | 2 × 19.7 MB | default; ≈7.9× realtime |
+| Spleeter 2-stem (fp16) | 1 | 2 × 19.7 MB (≈39 MB) | default; ≈7.9× end-to-end, 8.5× steady-state |
 | Spleeter 4-stem (fp16) | 1 | 4 × 19.7 MB | same generation, finer granularity |
 | Demucs `htdemucs` | 1 | 172 MB | quality-first; slower than realtime on mid-range devices |
 | UVR / MDX-Net (official) | 5 | 28–64 MB | vocal- and instrument-oriented; labelled "experimental" |
@@ -475,6 +476,10 @@ separation is still running. The implementation (`EdgeSeparationSession`):
 The design accepts partial coverage by construction, which is why invariant J3 distinguishes the
 edge path (partial coverage allowed, auto-attach) from full and manual attaches (coverage must be
 complete) and from export (complete coverage required).
+
+**Design take-away.** Separation is treated as a degradable service rather than a prerequisite:
+every consumer must remain correct when it is absent, partial or slower than playback, and the
+partial cases — not the happy path — are what the state machine and the tests are built around.
 
 #### 5.2.5 Cache and manifest
 
@@ -522,6 +527,10 @@ registered if it is truncated. The implementation therefore:
 This part of the system was additionally examined with mutation testing (Section 7.2): each of the
 two defensive checks can be removed without failing the suite (they are redundant), but removing
 both fails the race test, which is the intended end-to-end property.
+
+**Design take-away.** The cache is a concurrency boundary rather than a speed trick: most of its
+complexity exists so that one decode can serve three consumers without any of them ever observing a
+partially written file.
 
 ### 5.4 Persistence and storage access
 
@@ -593,9 +602,9 @@ BF00A (Android 16) running v0.4.11.
 The mix view lists one row per stem: the stem name, a horizontal level slider with a percentage
 readout, and two small buttons — mute and solo — beneath it. Horizontal sliders were chosen because
 each row also carries text and the mute/solo controls; a vertical fader would need a taller row and
-would push the equaliser off the screen. Solo follows console convention: it temporarily overrides
+would push the equalizer off the screen. Solo follows console convention: it temporarily overrides
 mute, so a single stem can be auditioned without losing the mute state the user had set. The
-equaliser sits directly below the mixer on the same page, so tone and balance are adjusted together.
+equalizer sits directly below the mixer on the same page, so tone and balance are adjusted together.
 
 #### 5.5.4 Separation as a visible, honest process
 
@@ -759,7 +768,10 @@ Two compatibility details deserve mention. First, the native sherpa-onnx librari
 for 16 KB memory pages, which devices running Android 15+ with 16 KB pages require and which Google
 Play began enforcing during 2025; the project uses
 `useLegacyPackaging` and documents the limitation rather than silently shipping a package that
-fails on some devices. Second, the release build contains no model weights: the APK is 14–27 MB,
+fails on some devices. The practical consequence is a distribution constraint rather than a runtime
+one: a submission that must satisfy Google Play's 16 KB requirement would need the vendored
+libraries rebuilt or replaced, so this build targets devices whose loader still accepts 4 KB-aligned
+libraries and says so. Second, the release build contains no model weights: the APK is 14–27 MB,
 while a single Demucs model is 172 MB. Models are downloaded once, verified by SHA-256 and byte
 length, and stored in app-private storage — which also means that uninstalling the application
 deletes them.
@@ -1017,12 +1029,19 @@ default Spleeter 2-stem fp16 model and a four-minute track:
 |---|---|
 | Separation time, MP3 input | 30.2 s |
 | Separation time, WAV input | 30.7 s |
-| Throughput | ≈7.9× realtime |
+| Throughput, end-to-end | ≈7.9× realtime |
+| Throughput, steady-state (benchmark RTF) | 8.5× realtime |
 | Peak memory | 710–740 MB |
 | Cache hit latency | < 100 ms |
 | Background execution | ≈2× slower (low-priority cgroup), mitigated by the foreground service |
 
-**Table 16.** Separation performance on the reference device (project measurements).
+These numbers describe this device with these models; a slower SoC can be two to three times slower,
+which is why the speed tiers are derived from a per-device benchmark rather than from a fixed table.
+
+**Table 16.** Separation performance on the reference device (project measurements). The end-to-end
+figure divides the four-minute track by wall-clock time and therefore includes decoding and cache
+writes; the steady-state figure is the real-time factor the device benchmark reports and the model
+library displays (8.54× on this device, ±0.3× between runs).
 
 The speed tiers used by the UI are derived from these measurements and from device benchmarks:
 Spleeter 2-stem falls in the "fastest" tier (≥2× realtime), the larger UVR models in "slow" to
@@ -1050,7 +1069,10 @@ play/pause/seek/repeat/speed/pitch operations and forcing a process restart ever
 
 The `max_unmuted_started` metric is a direct check of invariant I1: at most one playback engine may
 be audible at a time. It stayed at 1 across 27 restarts, which is the strongest evidence that the
-single-clock design holds under process churn.
+single-clock design holds under process churn. The soak predates the v0.4.x cache, edge-separation
+and localisation changes; it was not re-run on v0.4.11, so the table characterises the service
+refactor rather than the current build — later changes are covered by the regression suite but not
+by a second two-hour run.
 
 ### 7.5 Build and CI performance
 
@@ -1151,33 +1173,40 @@ Future work falls into three groups:
 3. **Product.** Offline model import from local files (for users behind restricted networks),
    per-stem effects, and a proper recovery UI for corrupted playlists.
 
+Taken together, the project is a study in making an expensive, asynchronous capability coexist with
+a hard real-time one: separation may fail, lag or be absent, while playback may not. Most of the
+architecture follows from that asymmetry, and the contribution described here is the set of
+invariants, tests and honest interfaces that keep the boundary between the two observable.
+
 ---
 
 ## References
 
-1. R. Hennequin, A. Khlif, F. Voituret, M. Moussallam. *Spleeter: a fast and efficient music source
-   separation tool with pre-trained models.* Journal of Open Source Software, 5(50), 2154, 2020.
-   <https://github.com/deezer/spleeter>
-2. A. Défossez, N. Usunier, L. Bottou, F. Bach. *Music Source Separation in the Waveform Domain.*
-   arXiv:1911.13254, 2019. <https://github.com/facebookresearch/demucs>
-3. A. Défossez. *Hybrid Spectrogram and Waveform Source Separation.* arXiv:2111.03600, 2021.
-4. Y. Mitsufuji, G. Fabbro, S. Uhlich, F.-R. Stöter, A. Défossez, M. Kim, W. Choi, C.-Y. Yu,
-   K.-W. Cheuk. *Music Demixing Challenge 2021.* arXiv:2108.13559, 2021; Frontiers in Signal
-   Processing 1:808395, 2022.
-5. Anjok07. *Ultimate Vocal Remover (UVR).* <https://github.com/Anjok07/ultimatevocalremovergui>
-6. k2-fsa. *sherpa-onnx: speech and audio processing with ONNX Runtime.*
-   <https://github.com/k2-fsa/sherpa-onnx>
-7. Microsoft. *ONNX Runtime.* <https://onnxruntime.ai>
-8. Google. *Media3 / ExoPlayer.* <https://developer.android.com/media/media3>
-9. B. Cox. *Sonic: a fast, lightweight library for time stretching and pitch shifting.*
-   <https://github.com/waywardgeek/sonic>
-10. Breakfast Quay. *Rubber Band Library.* <https://breakfastquay.com/rubberband/>
-11. Android Developers. *AudioTrack*, *MediaSessionService*, *Storage Access Framework*,
-    *android.media.audiofx.Equalizer.* <https://developer.android.com>
-12. UWA. *Audio Vivid reference code and the UWA code-sharing policy.*
-    <http://theuwa.com/tech/faq.html>
-13. Project repository, architecture and remediation documents.
-    <https://github.com/MoeField/NeuralStem>
+Listed alphabetically; in-text citations are author–year.
+
+- Android Developers. *AudioTrack*, *MediaSessionService*, *Storage Access Framework*,
+  *android.media.audiofx.Equalizer.* <https://developer.android.com>
+- Anjok07. *Ultimate Vocal Remover (UVR).* <https://github.com/Anjok07/ultimatevocalremovergui>
+- Breakfast Quay. *Rubber Band Library.* <https://breakfastquay.com/rubberband/>
+- Cox, B. *Sonic: a fast, lightweight library for time stretching and pitch shifting.*
+  <https://github.com/waywardgeek/sonic>
+- Défossez, A. *Hybrid Spectrogram and Waveform Source Separation.* arXiv:2111.03600, 2021.
+- Défossez, A., Usunier, N., Bottou, L., Bach, F. *Music Source Separation in the Waveform Domain.*
+  arXiv:1911.13254, 2019. <https://github.com/facebookresearch/demucs>
+- Google. *Media3 / ExoPlayer.* <https://developer.android.com/media/media3>
+- Hennequin, R., Khlif, A., Voituret, F., Moussallam, M. *Spleeter: a fast and efficient music source
+  separation tool with pre-trained models.* Journal of Open Source Software, 5(50), 2154, 2020.
+  <https://github.com/deezer/spleeter>
+- k2-fsa. *sherpa-onnx: speech and audio processing with ONNX Runtime.*
+  <https://github.com/k2-fsa/sherpa-onnx>
+- Microsoft. *ONNX Runtime.* <https://onnxruntime.ai>
+- Mitsufuji, Y., Fabbro, G., Uhlich, S., Stöter, F.-R., Défossez, A., Kim, M., Choi, W., Yu, C.-Y.,
+  Cheuk, K.-W. *Music Demixing Challenge 2021.* arXiv:2108.13559, 2021; Frontiers in Signal
+  Processing 1:808395, 2022.
+- NeuralStem project repository, architecture and remediation documents.
+  <https://github.com/MoeField/NeuralStem>
+- UWA. *Audio Vivid reference code and the UWA code-sharing policy.*
+  <http://theuwa.com/tech/faq.html>
 
 ---
 
@@ -1227,3 +1256,4 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-arm64-v8a-relea
 | v0.3.1 | 2026-11-26 | `PlaybackService` 896 → 489 lines; two-hour soak with zero regressions |
 | v0.4.0–v0.4.3 | 2026-11-27/30 | licence change to GPL-3.0; F-Droid multi-version index; AVS3 import rejection |
 | v0.4.5 | 2026-12-07 | waveform streaming rework; one decode, two uses; cache adoption hardening |
+| v0.4.6–v0.4.11 | 2026-12-10 | cache-adoption fixes; English UI; thorough localisation (catalogue, notices, error paths) |
