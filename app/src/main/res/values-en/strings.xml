@@ -292,8 +292,8 @@
     <string name="model_uvr_note">Trained by the UVR core developers. UVR\'s README declares its models MIT and requires attribution to UVR and its developers (%1$s). The ONNX conversion is distributed by k2-fsa/sherpa-onnx. Note: aggregate repositories such as Blane187/all_public_uvr_models also mix in Demucs, MDX23C and Kim weights and cannot be called MIT as a whole; this app uses only the UVR-MDX-NET series.&#10;&#10;Speed (%2$s).</string>
     <string name="model_exp_note">Trained by the UVR core developers. UVR\'s README declares its models MIT and requires attribution to UVR and its developers (%1$s). The ONNX conversion is distributed by k2-fsa/sherpa-onnx. Note: aggregate repositories mix in Demucs/MDX23C/Kim weights and cannot be called MIT as a whole; this app uses only the UVR-MDX-NET series.\n\nExperimental: the stem order was verified by NCC (2026-10-20), but sound quality was not subjectively evaluated; it overlaps the official models and is not recommended as a long-term default.&#10;&#10;Speed (%2$s).</string>
     <string name="model_src_auto">Auto</string>
-    <string name="model_src_hf">HuggingFace (official)</string>
-    <string name="model_src_hf_mirror">hf-mirror (China mirror)</string>
+    <string name="model_src_hf">HuggingFace</string>
+    <string name="model_src_hf_mirror">hf-mirror</string>
     <!-- Notification / playlists / hints -->
     <string name="sep_notif_preparing">Preparing…</string>
     <string name="sep_notif_running">Separating %1$d%%</string>

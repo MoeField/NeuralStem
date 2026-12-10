@@ -1,6 +1,6 @@
 # 审计整改状态与计划
 
-> 基线：**v0.4.10 (410)**（最新 tag），以 `git log` 为准。  
+> 基线：**v0.4.11 (411)**（最新 tag），以 `git log` 为准。  
 > 本文是**整改看板**；不变量见 [ARCHITECTURE.md](ARCHITECTURE.md)，发布历史见 [STEP_HISTORY.md](STEP_HISTORY.md)，
 > 结构重构计划见 [V0.3.0_PLAN.md](V0.3.0_PLAN.md)。
 

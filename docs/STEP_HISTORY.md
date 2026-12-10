@@ -1,3 +1,9 @@
+## v0.4.11（2026-12-10）：模型库下载源标签不再截断
+
+- 英文 `HuggingFace (official)` / `hf-mirror (China mirror)` 在 720dp 宽的机型上被 chip 截断
+  （显示成 `hf-mir`）。缩短为 `HuggingFace` / `hf-mirror`；中文文案不变。
+- JVM **534/0**。
+
 ## v0.4.10（2026-12-10）：错误路径文案收尾
 
 - **分离失败不再直接抛中文异常给用户**：domain 在 repo 失败时记日志、UI 显示本地化的
