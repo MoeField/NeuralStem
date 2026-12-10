@@ -8,7 +8,7 @@
 | Student ID | 72515069 |
 | Project | NeuralStem — an offline Android music player with on-device stem separation |
 | Repository | <https://github.com/MoeField/NeuralStem> |
-| Version covered | v0.4.6 (2026-12-09) |
+| Version covered | v0.4.7 (2026-12-10) |
 | Date | December 2026 |
 
 ---
@@ -259,7 +259,7 @@ Four principles shaped the implementation, and most of the architecture follows 
 | Concurrency | Kotlin Coroutines | 1.11.0 |
 | Background | `MediaSessionService` + `dataSync` foreground service | — |
 
-**Table 4.** Technology stack (versions at v0.4.6).
+**Table 4.** Technology stack (versions at v0.4.7).
 
 ---
 
@@ -586,7 +586,7 @@ progress bar remains available for that purpose. The ring is for orientation, th
 **Figure 4.** The player in multi-track mode with the coloured stem rings (left), the separation
 policy with tiers derived from the measured device speed, the settings root, and the light theme.
 The outer ticks in the first screenshot are separation progress. Screenshots taken on a BLUEFOX
-BF00A (Android 16); the layout is unchanged between v0.4.3 and v0.4.6.
+BF00A (Android 16) running v0.4.7.
 
 #### 5.5.3 Mixing stems
 
@@ -1121,7 +1121,7 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 | No instrumented tests in CI | Platform paths verified manually | Documented; device checklist |
 | AVS3-P3 unsupported in release | Those tracks cannot play | Import is rejected with an explanation; bridge available for local builds |
 | MP3 seek stutter on some ROMs | Brief audio glitch on seek | Automatic recovery, documented |
-| English UI is partial | stem names and one duration formatter remain Chinese | documented here; strings are isolated in the catalogue and one helper |
+| Model names are Chinese only | the catalogue's display names (e.g. `Spleeter 2 轨`) are not localised | documented; they are data, not UI chrome |
 
 **Table 19.** Known limitations.
 

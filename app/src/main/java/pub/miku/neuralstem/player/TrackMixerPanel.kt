@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pub.miku.neuralstem.R
 
@@ -65,8 +67,10 @@ fun TrackMixerPanel(
                     ) {
                         Text(
                             track.label,
-                            modifier = Modifier.width(72.dp),
+                            modifier = Modifier.widthIn(min = 72.dp, max = 120.dp),
                             fontWeight = if (track.solo) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         // 音量滑块(F4.2):拖动实时生效
                         Slider(
