@@ -1,3 +1,16 @@
+## v0.4.9（2026-12-10）：界面文案本地化（第二轮，彻底）
+
+- 模型目录从「中文字符串字段」改为 **`@StringRes` 资源**：显示名、许可短名、许可详情全部双语；
+  UI 通过 `stringResource(...)` 渲染，`ModelCatalogTest` 改为断言资源 id（比断言中文字串更稳）。
+- 模型库：下载源标签（自动/HuggingFace/hf-mirror）、"本机 x×" 实测提示、分组提示全部双语。
+- 通知：分离前台服务「准备中… / 分离中 x%」走资源。
+- 歌单：保存失败、跳过 AVS3、导入文件夹默认名、AppShell 的"分离完成但你已切歌"提示双语。
+- 分离域：`SeparationEffect.Notify` 改为携带 `@StringRes`（或纯文本），域在 `app.getString` 处解析；
+  `SeparationMessages` 11 条与「分离完成」提示全部资源化。
+- 下载器错误（DNS/超时/SHA/重定向/重命名等）双语。
+- 英文 stem 名 `Accompaniment` → `Backing`（72dp 标签列内不再省略/折行）。
+- JVM **534/0**。
+
 ## v0.4.8（2026-12-10）：英文分轨名换行
 
 - 真机复核 v0.4.7 时发现：英文 `Accompaniment` 在混音页被挤成两行（标签列固定 72dp）。

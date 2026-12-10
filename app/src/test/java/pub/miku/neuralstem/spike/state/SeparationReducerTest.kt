@@ -1051,16 +1051,16 @@ class SeparationReducerTest {
     @Test
     fun attach_incomplete_full_result_is_rejected() {
         val r = reduce(finishedFull(complete = false), SeparationEvent.User.Attach())
-        assertTrue(r.effects.any { it == SeparationEffect.Notify(SeparationMessages.INCOMPLETE) })
+        assertTrue(r.effects.any { it is SeparationEffect.Notify && it.messageRes == SeparationMessages.INCOMPLETE })
         assertTrue(r.effects.none { it is SeparationEffect.LoadStems })
-        assertTrue(r.effects.any { it == SeparationEffect.Notify(SeparationMessages.INCOMPLETE) })
+        assertTrue(r.effects.any { it is SeparationEffect.Notify && it.messageRes == SeparationMessages.INCOMPLETE })
     }
 
     @Test
     fun attach_other_track_result_is_rejected() {
         val s = finishedFull(complete = true).copy(currentTrackKey = trackB)
         val r = reduce(s, SeparationEvent.User.Attach())
-        assertTrue(r.effects.any { it == SeparationEffect.Notify(SeparationMessages.RESULT_OTHER_TRACK) })
+        assertTrue(r.effects.any { it is SeparationEffect.Notify && it.messageRes == SeparationMessages.RESULT_OTHER_TRACK })
         assertTrue(r.effects.none { it is SeparationEffect.LoadStems })
     }
 
@@ -1069,7 +1069,7 @@ class SeparationReducerTest {
         val s = runningFull()
         val failed = reduce(s, SeparationEvent.Domain.JobFailed(s.job!!.jobId, "boom")).snapshot
         val r = reduce(failed, SeparationEvent.User.Attach())
-        assertTrue(r.effects.any { it == SeparationEffect.Notify(SeparationMessages.NO_RESULT) })
+        assertTrue(r.effects.any { it is SeparationEffect.Notify && it.messageRes == SeparationMessages.NO_RESULT })
         assertTrue(r.effects.none { it is SeparationEffect.LoadStems })
     }
 

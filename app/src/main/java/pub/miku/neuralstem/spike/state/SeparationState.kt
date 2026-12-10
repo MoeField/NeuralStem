@@ -1,5 +1,8 @@
 package pub.miku.neuralstem.spike.state
 
+import androidx.annotation.StringRes
+import pub.miku.neuralstem.R
+
 /**
  * 分离领域纯状态模型（M1）。
  *
@@ -265,7 +268,7 @@ sealed interface SeparationEffect {
     data class Export(val jobId: Long) : SeparationEffect
     data object ClearCache : SeparationEffect
     data class StopForeground(val jobId: Long) : SeparationEffect
-    data class Notify(val message: String) : SeparationEffect
+    data class Notify(@StringRes val messageRes: Int? = null, val text: String? = null) : SeparationEffect
 }
 
 data class ReduceResult(
@@ -274,15 +277,15 @@ data class ReduceResult(
 )
 
 object SeparationMessages {
-    const val BUSY = "分离进行中，暂不能操作"
-    const val NO_RESULT = "无分离结果，需先分离"
-    const val RESULT_OTHER_TRACK = "已有结果属于另一首曲"
-    const val LOAD_FAILED = "分离结果加载失败"
-    const val LOAD_TIMEOUT = "分离结果加载超时"
-    const val DECODE_TIMEOUT = "解码超时"
-    const val STALLED = "分离长时间无进度"
-    const val CANCEL_SLOW = "正在停止分离，请稍候"
-    const val CLEAR_BUSY = "请先取消分离并关闭分离开关"
-    const val EXPORT_MISSING = "没有可导出的完整分离结果"
-    const val INCOMPLETE = "分离尚未完整，暂不能打开"
+    @StringRes val BUSY = R.string.sep_msg_busy
+    @StringRes val NO_RESULT = R.string.sep_msg_no_result
+    @StringRes val RESULT_OTHER_TRACK = R.string.sep_msg_result_other_track
+    @StringRes val LOAD_FAILED = R.string.sep_msg_load_failed
+    @StringRes val LOAD_TIMEOUT = R.string.sep_msg_load_timeout
+    @StringRes val DECODE_TIMEOUT = R.string.sep_msg_decode_timeout
+    @StringRes val STALLED = R.string.sep_msg_stalled
+    @StringRes val CANCEL_SLOW = R.string.sep_msg_cancel_slow
+    @StringRes val CLEAR_BUSY = R.string.sep_msg_clear_busy
+    @StringRes val EXPORT_MISSING = R.string.sep_msg_export_missing
+    @StringRes val INCOMPLETE = R.string.sep_msg_incomplete
 }

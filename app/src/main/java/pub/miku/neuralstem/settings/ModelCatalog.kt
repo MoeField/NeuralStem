@@ -1,7 +1,9 @@
 package pub.miku.neuralstem.settings
 
+import androidx.annotation.StringRes
 import java.io.File
 import kotlin.math.abs
+import pub.miku.neuralstem.R
 
 /**
  * ★模型一键下载：**模型清单**（唯一真源）。
@@ -111,11 +113,14 @@ data class ModelFile(
 /** 一个模型包的完整描述。 */
 data class ModelPackInfo(
     val pack: ModelPack,
-    val displayName: String,
+    /** 显示名（资源，UI 用 `stringResource(nameRes, *nameArgs)`）。 */
+    @StringRes val nameRes: Int,
+    val nameArgs: List<Any> = emptyList(),
     /** 许可短名（UI 展示用）。 */
-    val license: String,
+    @StringRes val licenseRes: Int,
     /** 许可详情（弹窗正文用；**必须如实**，含未声明的情形）。 */
-    val licenseNote: String,
+    @StringRes val noteRes: Int,
+    val noteArgs: List<Any> = emptyList(),
     /** 来源页（用户可自行核对）。 */
     val sourceUrl: String,
     /** 上游模型/权重仓库（可选；UVR 这类转发模型需要单独标出）。 */
@@ -215,10 +220,9 @@ object ModelCatalog {
     val ALL: List<ModelPackInfo> = listOf(
         ModelPackInfo(
             pack = ModelPack.SPLEETER_2STEM,
-            displayName = "Spleeter 2 轨（人声 + 伴奏）",
-            license = "MIT",
-            licenseNote = "模型源自 Deezer Spleeter（MIT）。" +
-                "本 ONNX 文件由 sherpa-onnx 官方账号（csukuangfj）转换分发。",
+            nameRes = R.string.model_spleeter2_name,
+            licenseRes = R.string.model_license_mit,
+            noteRes = R.string.model_spleeter2_note,
             sourceUrl = "https://huggingface.co/$HF_SPLEETER2",
             files = listOf(
                 ModelFile(
@@ -235,10 +239,9 @@ object ModelCatalog {
         ),
         ModelPackInfo(
             pack = ModelPack.SPLEETER_4STEM,
-            displayName = "Spleeter 4 轨（人声/鼓/贝斯/其他）",
-            license = "Apache-2.0",
-            licenseNote = "模型源自 Deezer Spleeter 架构，转换与分发仓库标注 Apache-2.0。" +
-                "体积 4 × 19.7MB，音质与 2 轨同代（只提升粒度）。",
+            nameRes = R.string.model_spleeter4_name,
+            licenseRes = R.string.model_license_apache2,
+            noteRes = R.string.model_spleeter4_note,
             sourceUrl = "https://huggingface.co/$HF_SPLEETER4",
             files = listOf(
                 ModelFile("/$HF_SPLEETER4/resolve/main/vocals.fp16.onnx", "spleeter4", "vocals.fp16.onnx", SPLEETER4_BYTES, SHA_SPLEETER4_VOCALS),
@@ -249,11 +252,9 @@ object ModelCatalog {
         ),
         ModelPackInfo(
             pack = ModelPack.DEMUCS,
-            displayName = "Demucs（htdemucs，音质优先）",
-            license = "MIT（上游）",
-            licenseNote = "模型权重源自 Meta Demucs（MIT）。" +
-                "本文件为社区转换的 ONNX 格式（转换仓库未额外声明许可），按上游 MIT 使用。" +
-                "⚠️ 体积 172MB，仅建议旗舰机；中端机分离慢于播放。",
+            nameRes = R.string.model_demucs_name,
+            licenseRes = R.string.model_license_mit_upstream,
+            noteRes = R.string.model_demucs_note,
             sourceUrl = "https://huggingface.co/$HF_DEMUCS",
             files = listOf(
                 ModelFile(
@@ -287,21 +288,17 @@ object ModelCatalog {
     private fun uvrPacks(): List<ModelPackInfo> {
         fun pack(
             p: ModelPack,
-            title: String,
+            @StringRes nameRes: Int,
             file: String,
             bytes: Long,
             speedNote: String,
             sha: String,
         ) = ModelPackInfo(
             pack = p,
-            displayName = title,
-            license = "MIT（UVR 声明）",
-            licenseNote = "模型由 UVR 核心开发者训练。UVR 官方 README 声明其模型按 MIT 使用，" +
-                "并要求第三方开发者署名 UVR 及其开发者（$UVR_LICENSE）。" +
-                "本 ONNX 由 k2-fsa/sherpa-onnx 转换分发。" +
-                "注意：Blane187/all_public_uvr_models 等聚合仓库还混有 Demucs、MDX23C、Kim 等第三方权重，" +
-                "不能把整个仓库统称 MIT；本应用只使用 UVR-MDX-NET 系列。" +
-                "\n\n速度（$speedNote）。",
+            nameRes = nameRes,
+            licenseRes = R.string.model_license_mit_uvr,
+            noteRes = R.string.model_uvr_note,
+            noteArgs = listOf(UVR_LICENSE, speedNote),
             sourceUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models",
             upstreamUrl = UVR_UPSTREAM,
             files = listOf(
@@ -317,24 +314,24 @@ object ModelCatalog {
 
         return listOf(
             pack(
-                ModelPack.UVR_9482, "UVR 9482（UVR 里最快）",
-                "$GH_UVR_BASE/UVR_MDXNET_9482.onnx", UVR_SMALL_BYTES, "实测 1.03×", SHA_UVR_9482,
+                ModelPack.UVR_9482, R.string.model_uvr_9482_name,
+                "$GH_UVR_BASE/UVR_MDXNET_9482.onnx", UVR_SMALL_BYTES, "1.03×", SHA_UVR_9482,
             ),
             pack(
-                ModelPack.UVR_KARA, "UVR KARA（伴奏/卡拉OK 导向）",
-                "$GH_UVR_BASE/UVR_MDXNET_KARA.onnx", UVR_SMALL_BYTES, "实测 1.03×", SHA_UVR_KARA,
+                ModelPack.UVR_KARA, R.string.model_uvr_kara_name,
+                "$GH_UVR_BASE/UVR_MDXNET_KARA.onnx", UVR_SMALL_BYTES, "1.03×", SHA_UVR_KARA,
             ),
             pack(
-                ModelPack.UVR_VOC_FT, "UVR Voc_FT（人声导向）",
-                "$GH_UVR_BASE/UVR-MDX-NET-Voc_FT.onnx", UVR_LARGE_BYTES, "实测 0.34×，4 分钟歌约 12 分钟", SHA_UVR_VOC_FT,
+                ModelPack.UVR_VOC_FT, R.string.model_uvr_voc_ft_name,
+                "$GH_UVR_BASE/UVR-MDX-NET-Voc_FT.onnx", UVR_LARGE_BYTES, "0.34×", SHA_UVR_VOC_FT,
             ),
             pack(
-                ModelPack.UVR_INST_HQ_3, "UVR Inst_HQ_3（去人声最强）",
-                "$GH_UVR_BASE/UVR-MDX-NET-Inst_HQ_3.onnx", UVR_LARGE_BYTES, "实测 0.34×，4 分钟歌约 12 分钟", SHA_UVR_INST_HQ_3,
+                ModelPack.UVR_INST_HQ_3, R.string.model_uvr_inst_hq3_name,
+                "$GH_UVR_BASE/UVR-MDX-NET-Inst_HQ_3.onnx", UVR_LARGE_BYTES, "0.34×", SHA_UVR_INST_HQ_3,
             ),
             pack(
-                ModelPack.UVR_MAIN, "UVR Main（通用）",
-                "$GH_UVR_BASE/UVR_MDXNET_Main.onnx", UVR_LARGE_BYTES, "实测 0.34×，4 分钟歌约 12 分钟", SHA_UVR_MAIN,
+                ModelPack.UVR_MAIN, R.string.model_uvr_main_name,
+                "$GH_UVR_BASE/UVR_MDXNET_Main.onnx", UVR_LARGE_BYTES, "0.34×", SHA_UVR_MAIN,
             ),
         ) + experimentalPacks()
     }
@@ -367,16 +364,11 @@ object ModelCatalog {
             sha: String,
         ) = ModelPackInfo(
             pack = p,
-            displayName = "【实验】$title",
-            license = "MIT（UVR 声明）",
-            licenseNote = "模型由 UVR 核心开发者训练。UVR 官方 README 声明其模型按 MIT 使用，" +
-                "并要求第三方开发者署名 UVR 及其开发者（$UVR_LICENSE）。" +
-                "本 ONNX 由 k2-fsa/sherpa-onnx 转换分发。" +
-                "注意：聚合仓库不能把混入的 Demucs/MDX23C/Kim 等第三方权重统称 MIT；" +
-                "本应用只使用 UVR-MDX-NET 系列。" +
-                "\n\n实验性质：stem 顺序已用 NCC 实证（2026-10-20），但音质未做主观评估；" +
-                "与正式模型存在音质重叠，不建议作为长期首选。" +
-                "\n\n速度（$speedNote）。",
+            nameRes = R.string.model_exp_name,
+            nameArgs = listOf(title),
+            licenseRes = R.string.model_license_mit_uvr,
+            noteRes = R.string.model_exp_note,
+            noteArgs = listOf(UVR_LICENSE, speedNote),
             sourceUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models",
             upstreamUrl = UVR_UPSTREAM,
             files = listOf(
@@ -392,21 +384,21 @@ object ModelCatalog {
 
         return listOf(
             // ---- Inst 系：64MB（≈0.35×）----
-            exp(ModelPack.UVR_INST_1, "UVR Inst_1", "UVR-MDX-NET-Inst_1.onnx", 66_759_519L, "实测 ~0.35×", SHA_UVR_INST_1),
-            exp(ModelPack.UVR_INST_2, "UVR Inst_2", "UVR-MDX-NET-Inst_2.onnx", 66_759_519L, "实测 ~0.35×", SHA_UVR_INST_2),
-            exp(ModelPack.UVR_INST_3, "UVR Inst_3", "UVR-MDX-NET-Inst_3.onnx", 66_759_519L, "实测 ~0.35×", SHA_UVR_INST_3),
-            exp(ModelPack.UVR_INST_HQ_1, "UVR Inst_HQ_1", "UVR-MDX-NET-Inst_HQ_1.onnx", 66_759_522L, "实测 ~0.35×", SHA_UVR_INST_HQ_1),
-            exp(ModelPack.UVR_INST_HQ_2, "UVR Inst_HQ_2", "UVR-MDX-NET-Inst_HQ_2.onnx", 66_759_522L, "实测 ~0.35×", SHA_UVR_INST_HQ_2),
+            exp(ModelPack.UVR_INST_1, "UVR Inst_1", "UVR-MDX-NET-Inst_1.onnx", 66_759_519L, "~0.35×", SHA_UVR_INST_1),
+            exp(ModelPack.UVR_INST_2, "UVR Inst_2", "UVR-MDX-NET-Inst_2.onnx", 66_759_519L, "~0.35×", SHA_UVR_INST_2),
+            exp(ModelPack.UVR_INST_3, "UVR Inst_3", "UVR-MDX-NET-Inst_3.onnx", 66_759_519L, "~0.35×", SHA_UVR_INST_3),
+            exp(ModelPack.UVR_INST_HQ_1, "UVR Inst_HQ_1", "UVR-MDX-NET-Inst_HQ_1.onnx", 66_759_522L, "~0.35×", SHA_UVR_INST_HQ_1),
+            exp(ModelPack.UVR_INST_HQ_2, "UVR Inst_HQ_2", "UVR-MDX-NET-Inst_HQ_2.onnx", 66_759_522L, "~0.35×", SHA_UVR_INST_HQ_2),
             // ---- Inst 系：56MB（≈0.41×，比 HQ_3 快 20%）----
-            exp(ModelPack.UVR_INST_HQ_4, "UVR Inst_HQ_4", "UVR-MDX-NET-Inst_HQ_4.onnx", 59_074_650L, "实测 ~0.41×", SHA_UVR_INST_HQ_4),
-            exp(ModelPack.UVR_INST_HQ_5, "UVR Inst_HQ_5", "UVR-MDX-NET-Inst_HQ_5.onnx", 59_074_650L, "实测 ~0.41×", SHA_UVR_INST_HQ_5),
+            exp(ModelPack.UVR_INST_HQ_4, "UVR Inst_HQ_4", "UVR-MDX-NET-Inst_HQ_4.onnx", 59_074_650L, "~0.41×", SHA_UVR_INST_HQ_4),
+            exp(ModelPack.UVR_INST_HQ_5, "UVR Inst_HQ_5", "UVR-MDX-NET-Inst_HQ_5.onnx", 59_074_650L, "~0.41×", SHA_UVR_INST_HQ_5),
             // ---- Inst 系：50MB（≈0.52×）----
-            exp(ModelPack.UVR_INST_MAIN, "UVR Inst_Main", "UVR-MDX-NET-Inst_Main.onnx", 52_787_034L, "实测 ~0.52×", SHA_UVR_INST_MAIN),
-            exp(ModelPack.UVR_KARA_2, "UVR KARA_2", "UVR_MDXNET_KARA_2.onnx", 52_787_030L, "实测 ~0.52×", SHA_UVR_KARA_2),
+            exp(ModelPack.UVR_INST_MAIN, "UVR Inst_Main", "UVR-MDX-NET-Inst_Main.onnx", 52_787_034L, "~0.52×", SHA_UVR_INST_MAIN),
+            exp(ModelPack.UVR_KARA_2, "UVR KARA_2", "UVR_MDXNET_KARA_2.onnx", 52_787_030L, "~0.52×", SHA_UVR_KARA_2),
             // ---- 28MB 系（≈1.0×，UVR 里最快）----
-            exp(ModelPack.UVR_9703, "UVR 1_9703", "UVR_MDXNET_1_9703.onnx", 29_704_740L, "实测 ~1.00×", SHA_UVR_9703),
-            exp(ModelPack.UVR_9682, "UVR 2_9682", "UVR_MDXNET_2_9682.onnx", 29_704_740L, "实测 ~1.00×", SHA_UVR_9682),
-            exp(ModelPack.UVR_9662, "UVR 3_9662", "UVR_MDXNET_3_9662.onnx", 29_704_740L, "实测 ~1.00×", SHA_UVR_9662),
+            exp(ModelPack.UVR_9703, "UVR 1_9703", "UVR_MDXNET_1_9703.onnx", 29_704_740L, "~1.00×", SHA_UVR_9703),
+            exp(ModelPack.UVR_9682, "UVR 2_9682", "UVR_MDXNET_2_9682.onnx", 29_704_740L, "~1.00×", SHA_UVR_9682),
+            exp(ModelPack.UVR_9662, "UVR 3_9662", "UVR_MDXNET_3_9662.onnx", 29_704_740L, "~1.00×", SHA_UVR_9662),
         )
     }
 
@@ -498,7 +490,7 @@ object ModelCatalog {
         } else {
             (values[values.size / 2 - 1] + values[values.size / 2]) / 2f
         }
-        return "本机 %.2f×".format(median)
+        return "%.2f×".format(median)
     }
 
     /** 人类可读体积。 */
@@ -530,9 +522,10 @@ object ModelSources {
         ModelSourcePreference.AUTO -> null // 需探测
     }
 
-    fun label(pref: ModelSourcePreference): String = when (pref) {
-        ModelSourcePreference.AUTO -> "自动"
-        ModelSourcePreference.HUGGINGFACE -> "HuggingFace（官方）"
-        ModelSourcePreference.HF_MIRROR -> "hf-mirror（国内镜像）"
+    @StringRes
+    fun labelRes(pref: ModelSourcePreference): Int = when (pref) {
+        ModelSourcePreference.AUTO -> R.string.model_src_auto
+        ModelSourcePreference.HUGGINGFACE -> R.string.model_src_hf
+        ModelSourcePreference.HF_MIRROR -> R.string.model_src_hf_mirror
     }
 }

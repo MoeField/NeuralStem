@@ -104,11 +104,11 @@ class SeparationService : Service() {
                 when (s) {
                     is SeparationRepository.State.Preparing -> {
                         sawActive = true
-                        notifyProgress(0, "准备中…")
+                        notifyProgress(0, getString(R.string.sep_notif_preparing))
                     }
                     is SeparationRepository.State.Running -> {
                         sawActive = true
-                        notifyProgress(s.percent, "分离中 ${s.percent}%")
+                        notifyProgress(s.percent, getString(R.string.sep_notif_running, s.percent))
                     }
                     is SeparationRepository.State.Done,
                     is SeparationRepository.State.Done4,
@@ -203,7 +203,7 @@ class SeparationService : Service() {
     // ---------------- 通知 ----------------
 
     private fun buildNotification(percent: Int, text: String?): Notification {
-        val content = text ?: "准备中…"
+        val content = text ?: getString(R.string.sep_notif_preparing)
         val open = PendingIntent.getActivity(
             this,
             0,

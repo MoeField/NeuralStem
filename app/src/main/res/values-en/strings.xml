@@ -152,7 +152,7 @@
     <string name="page_back">Back</string>
     <!-- Model library: size buckets -->
     <string name="models_group_header">%1$s · %2$d models</string>
-    <string name="models_group_hint">%1$s</string>
+    <string name="models_group_hint">measured %1$s</string>
     <string name="models_rtf_unknown">not measured</string>
     <string name="models_rtf_value">measured %1$s</string>
     <string name="models_delete">Delete</string>
@@ -263,7 +263,7 @@
     <string name="pl_corrupt_cancel">Cancel</string>
     <string name="sep_export_need_permission">Storage permission is required to export to public Music on Android 9 and below.</string>
     <string name="stem_vocals">Vocals</string>
-    <string name="stem_accompaniment">Accompaniment</string>
+    <string name="stem_accompaniment">Backing</string>
     <string name="stem_drums">Drums</string>
     <string name="stem_bass">Bass</string>
     <string name="stem_other">Other</string>
@@ -272,4 +272,72 @@
     <string name="duration_minutes_seconds">%1$d min %2$d s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_seconds">%1$d s</string>
+    <!-- Model catalogue (UI text lives in resources) -->
+    <string name="model_spleeter2_name">Spleeter 2-stem (vocals + accompaniment)</string>
+    <string name="model_spleeter4_name">Spleeter 4-stem (vocals/drums/bass/other)</string>
+    <string name="model_demucs_name">Demucs (htdemucs, quality first)</string>
+    <string name="model_uvr_9482_name">UVR 9482 (fastest UVR model)</string>
+    <string name="model_uvr_kara_name">UVR KARA (karaoke / backing oriented)</string>
+    <string name="model_uvr_voc_ft_name">UVR Voc_FT (vocal oriented)</string>
+    <string name="model_uvr_inst_hq3_name">UVR Inst_HQ_3 (strongest de-vocal)</string>
+    <string name="model_uvr_main_name">UVR Main (general purpose)</string>
+    <string name="model_exp_name">Experimental: %1$s</string>
+    <string name="model_license_mit">MIT</string>
+    <string name="model_license_apache2">Apache-2.0</string>
+    <string name="model_license_mit_upstream">MIT (upstream)</string>
+    <string name="model_license_mit_uvr">MIT (as declared by UVR)</string>
+    <string name="model_spleeter2_note">Weights derived from Deezer Spleeter (MIT). This ONNX file is converted and distributed by the sherpa-onnx account (csukuangfj).</string>
+    <string name="model_spleeter4_note">Weights derived from the Deezer Spleeter architecture; the conversion repository marks them Apache-2.0. 4 × 19.7 MB, same generation as the 2-stem models (finer granularity only).</string>
+    <string name="model_demucs_note">Weights derived from Meta Demucs (MIT). This is a community ONNX conversion (the conversion repository declares no additional licence), used under the upstream MIT terms. 172 MB: flagship devices only; on mid-range phones separation is slower than playback.</string>
+    <string name="model_uvr_note">Trained by the UVR core developers. UVR\'s README declares its models MIT and requires attribution to UVR and its developers (%1$s). The ONNX conversion is distributed by k2-fsa/sherpa-onnx. Note: aggregate repositories such as Blane187/all_public_uvr_models also mix in Demucs, MDX23C and Kim weights and cannot be called MIT as a whole; this app uses only the UVR-MDX-NET series.&#10;&#10;Speed (%2$s).</string>
+    <string name="model_exp_note">Trained by the UVR core developers. UVR\'s README declares its models MIT and requires attribution to UVR and its developers (%1$s). The ONNX conversion is distributed by k2-fsa/sherpa-onnx. Note: aggregate repositories mix in Demucs/MDX23C/Kim weights and cannot be called MIT as a whole; this app uses only the UVR-MDX-NET series.\n\nExperimental: the stem order was verified by NCC (2026-10-20), but sound quality was not subjectively evaluated; it overlaps the official models and is not recommended as a long-term default.&#10;&#10;Speed (%2$s).</string>
+    <string name="model_src_auto">Auto</string>
+    <string name="model_src_hf">HuggingFace (official)</string>
+    <string name="model_src_hf_mirror">hf-mirror (China mirror)</string>
+    <!-- Notification / playlists / hints -->
+    <string name="sep_notif_preparing">Preparing…</string>
+    <string name="sep_notif_running">Separating %1$d%%</string>
+    <string name="playlist_default_name">Default playlist</string>
+    <string name="playlist_imported_folder">Imported folder</string>
+    <string name="playlist_save_failed">Could not save the playlist. Check storage space and permissions.</string>
+    <string name="playlist_skipped_spatial_one">Skipped an undecodable spatial-audio (AVS3) file: %1$s</string>
+    <string name="playlist_skipped_spatial_many">Skipped %1$d AVS3 spatial-audio files (this build has no decoder)</string>
+    <string name="app_sep_done_track_changed">Separation finished (%1$s), but the track changed, so multi-track was not attached</string>
+    <string name="title_needs_decode">[needs decoding]</string>
+    <string name="settings_realtime_available">⚡ realtime capable</string>
+    <!-- Separation domain notices -->
+    <string name="sep_msg_busy">Separation is running; please wait</string>
+    <string name="sep_msg_no_result">No separation result yet; separate the track first</string>
+    <string name="sep_msg_result_other_track">The result belongs to another track</string>
+    <string name="sep_msg_load_failed">Could not load the separation result</string>
+    <string name="sep_msg_load_timeout">Loading the separation result timed out</string>
+    <string name="sep_msg_decode_timeout">Decoding timed out</string>
+    <string name="sep_msg_stalled">Separation has made no progress for a while</string>
+    <string name="sep_msg_cancel_slow">Stopping separation; please wait</string>
+    <string name="sep_msg_clear_busy">Cancel separation and turn the switch off first</string>
+    <string name="sep_msg_export_missing">No complete separation result to export</string>
+    <string name="sep_msg_incomplete">Separation is incomplete; cannot open yet</string>
+    <string name="sep_msg_finished_available">Separation finished; you can turn the switch on</string>
+    <!-- Separation errors / download errors / AVS3 notices -->
+    <string name="sep_err_missing_input">Input file is missing</string>
+    <string name="sep_err_start_failed">Could not start: %1$s</string>
+    <string name="sep_err_player_not_ready">Player is not ready</string>
+    <string name="sep_err_stem_missing">Stem files are missing</string>
+    <string name="sep_err_load_failed">Load failed</string>
+    <string name="sep_err_track_changed">The track changed; please retry</string>
+    <string name="sep_err_export_on_page">Export is handled on the Separate page</string>
+    <string name="sep_cache_cleared">Cleared %1$d cached entries</string>
+    <string name="sep_err_edge_files_missing">Edge-separation output files are missing</string>
+    <string name="dl_err_delete">Could not delete the corrupt file %1$s</string>
+    <string name="dl_err_rename">Could not rename %1$s to %2$s</string>
+    <string name="dl_err_dns">Could not resolve the host (network down or host blocked). Try another download source or check the phone network.</string>
+    <string name="dl_err_timeout">Connection timed out. Try another download source (hf-mirror).</string>
+    <string name="dl_err_server">Server returned an error (%1$s). The model repository may have changed; see the source link in Settings.</string>
+    <string name="dl_err_sha">SHA-256 check failed for %1$s</string>
+    <string name="dl_err_redirect">Redirect failed (HTTP %1$d, Location=%2$s)</string>
+    <string name="avs3_err_no_ncm">This build does not include NCM support</string>
+    <string name="avs3_err_unknown">Unknown error</string>
+    <string name="avs3_err_ncm_failed">NCM processing failed</string>
+    <string name="avs3_err_no_decoder">This build does not include the AVS3 decoder</string>
+    <string name="avs3_err_decode_failed">Decoding failed</string>
 </resources>

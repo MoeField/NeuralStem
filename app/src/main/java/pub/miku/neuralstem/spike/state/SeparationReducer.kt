@@ -8,7 +8,7 @@ package pub.miku.neuralstem.spike.state
  */
 object SeparationReducer {
 
-    private const val FINISHED_AVAILABLE = "分离完成，可打开分离开关"
+    private val FINISHED_AVAILABLE = pub.miku.neuralstem.R.string.sep_msg_finished_available
 
     fun reduce(snapshot: SeparationSnapshot, event: SeparationEvent): ReduceResult =
         when (event) {
@@ -353,7 +353,7 @@ object SeparationReducer {
             s.copy(job = failed, lastError = e.message),
             listOf(
                 SeparationEffect.StopForeground(job.jobId),
-                SeparationEffect.Notify(e.message),
+                SeparationEffect.Notify(text = e.message),
             ),
         )
     }
@@ -704,8 +704,8 @@ object SeparationReducer {
         trackTitle = request.trackTitle,
     )
 
-    private fun notify(s: SeparationSnapshot, message: String): ReduceResult =
-        ReduceResult(s, listOf(SeparationEffect.Notify(message)))
+    private fun notify(s: SeparationSnapshot, @androidx.annotation.StringRes messageRes: Int): ReduceResult =
+        ReduceResult(s, listOf(SeparationEffect.Notify(messageRes = messageRes)))
 
     private fun detachIfOtherTrack(
         s: SeparationSnapshot,

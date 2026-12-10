@@ -197,7 +197,7 @@ class ModelDownloader(private val filesDir: File) {
                 }
                 if (target.exists()) {
                     Log.w(TAG, "existing model failed integrity check, re-download: ${target.name}")
-                    if (!target.delete()) throw IOException("无法删除损坏文件 ${target.name}")
+                    if (!target.delete()) throw IOException(context.getString(R.string.dl_err_delete, target.name))
                 }
 
                 val part = File(dir, "${f.fileName}.part")
@@ -210,7 +210,7 @@ class ModelDownloader(private val filesDir: File) {
                 // 已经下满（可能上次在 rename 前失败）：直接校验；哈希失败会删掉重来。
                 if (f.expectedBytes > 0L && part.length() >= f.expectedBytes) {
                     verifySha256(part, f)
-                    if (!part.renameTo(target)) throw IOException("无法重命名 ${part.name} → ${target.name}")
+                    if (!part.renameTo(target)) throw IOException(context.getString(R.string.dl_err_rename, part.name, target.name))
                     continue
                 }
 
@@ -242,7 +242,7 @@ class ModelDownloader(private val filesDir: File) {
                 }
                 verifySha256(part, f)
                 if (!part.renameTo(target)) {
-                    throw IOException("无法重命名 ${part.name} → ${target.name}")
+                    throw IOException(context.getString(R.string.dl_err_rename, part.name, target.name))
                 }
             }
             setState(pack, State.Done(base))
@@ -270,11 +270,11 @@ class ModelDownloader(private val filesDir: File) {
         return when {
             chain.any { it is UnknownHostException } ||
                 chain.any { it.javaClass.simpleName.contains("GaiException") } ->
-                "无法解析域名（网络不可用或域名被屏蔽）。可尝试切换下载源，或检查手机网络。"
+                context.getString(R.string.dl_err_dns)
             chain.any { it is SocketTimeoutException } ->
-                "连接超时。可尝试切换下载源（hf-mirror）。"
+                context.getString(R.string.dl_err_timeout)
             msg.contains("HTTP 4") ->
-                "服务器返回错误（$msg）。模型仓库可能已变更，请到设置页查看来源链接。"
+                context.getString(R.string.dl_err_server, msg)
             else -> msg
         }
     }
@@ -332,7 +332,7 @@ class ModelDownloader(private val filesDir: File) {
         if (!actual.equals(f.sha256, ignoreCase = true)) {
             runCatching { part.delete() }
             throw IOException(
-                "模型文件 SHA-256 校验失败：${f.fileName} " +
+                context.getString(R.string.dl_err_sha, f.fileName) +
                     "expected=${f.sha256} actual=$actual",
             )
         }
@@ -386,7 +386,7 @@ class ModelDownloader(private val filesDir: File) {
                     c.disconnect()
                     handle?.dispose()
                     if (loc.isNullOrBlank() || ++hops > 5) {
-                        throw IOException("重定向失败（HTTP $code, Location=$loc）")
+                        throw IOException(context.getString(R.string.dl_err_redirect, code, loc))
                     }
                     url = if (loc.startsWith("http")) loc else URL(URL(url), loc).toString()
                     continue

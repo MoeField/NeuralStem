@@ -40,7 +40,7 @@ class SizeBucketHintTest {
         val hint = ModelCatalog.sizeBucketHint(bytes, mapOf(id to 21.26f), idOf)
 
         assertNotNull("测过就应显示", hint)
-        assertEquals("本机 21.26×", hint)
+        assertEquals("21.26×", hint)
     }
 
     @Test

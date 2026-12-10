@@ -460,7 +460,7 @@ fun AppShell(
                     // ★⑭b：若分离期间已切歌 → **不切多轨**，仅提示（防“播旧曲 stem、显新曲”错配）。
                     if (!playerVm.separationMatchesCurrent()) {
                         val t = playerVm.state.value.fileName
-                        scope.launch { snackbarHostState.showSnackbar("分离完成（$t），但你已切歌，未切换多轨") }
+                        scope.launch { snackbarHostState.showSnackbar(appCtx.getString(R.string.app_sep_done_track_changed, t)) }
                     } else {
                         // 正常路径必须经 Domain attach；旧直接 loadMultiTrack
                         // 不产生 attachment，会让 detach 变成 no-op。
@@ -491,7 +491,7 @@ fun AppShell(
         val playStems4: (List<java.io.File>) -> Unit = { files ->
                     if (!playerVm.separationMatchesCurrent()) {
                         val t = playerVm.state.value.fileName
-                        scope.launch { snackbarHostState.showSnackbar("分离完成（$t），但你已切歌，未切换多轨") }
+                        scope.launch { snackbarHostState.showSnackbar(appCtx.getString(R.string.app_sep_done_track_changed, t)) }
                     } else {
                         // 正常路径经 Domain；4 文件的 label/顺序由 Bridge 统一按文件名推导。
                         val attached = separationDomain.tryAttach()

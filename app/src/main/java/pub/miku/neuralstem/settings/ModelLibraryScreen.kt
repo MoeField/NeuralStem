@@ -165,7 +165,7 @@ fun ModelLibraryScreen(
                                     repo.modelSourcePreference = p
                                     downloader.clearProbeCache() // 换源后重新探测
                                 },
-                                label = { Text(ModelSources.label(p), maxLines = 1) },
+                                label = { Text(stringResource(ModelSources.labelRes(p)), maxLines = 1) },
                             )
                         }
                     }
@@ -266,12 +266,18 @@ fun ModelLibraryScreen(
             title = { Text(stringResource(R.string.settings_models_license_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(info.displayName, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        stringResource(R.string.settings_models_license, info.license),
+                        stringResource(info.nameRes, *info.nameArgs.toTypedArray()),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        stringResource(R.string.settings_models_license, stringResource(info.licenseRes)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text(info.licenseNote, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(info.noteRes, *info.noteArgs.toTypedArray()),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Text(
                         stringResource(R.string.settings_models_source_page, info.sourceUrl),
                         style = MaterialTheme.typography.bodySmall,
@@ -310,7 +316,7 @@ fun ModelLibraryScreen(
                 Text(
                     stringResource(
                         R.string.models_delete_body,
-                        info.displayName,
+                        stringResource(info.nameRes, *info.nameArgs.toTypedArray()),
                         ModelCatalog.humanSize(info.totalBytes),
                     ),
                 )
@@ -367,14 +373,14 @@ private fun ModelRow(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                info.displayName,
+                stringResource(info.nameRes, *info.nameArgs.toTypedArray()),
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 ModelCatalog.humanSize(info.totalBytes) + " · " +
-                    stringResource(R.string.settings_models_license, info.license) + " · " +
+                    stringResource(R.string.settings_models_license, stringResource(info.licenseRes)) + " · " +
                     stringResource(R.string.models_rtf_value, rtfText),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -19,8 +19,9 @@ class ModelCatalogTest {
     fun `每个包都有非空文件与来源`() {
         for (info in ModelCatalog.ALL) {
             assertTrue("${info.pack} 应有文件", info.files.isNotEmpty())
-            assertTrue("${info.pack} 应有许可说明", info.license.isNotBlank())
-            assertTrue("${info.pack} 应有许可详情", info.licenseNote.isNotBlank())
+            assertTrue("${info.pack} 应有显示名资源", info.nameRes != 0)
+            assertTrue("${info.pack} 应有许可资源", info.licenseRes != 0)
+            assertTrue("${info.pack} 应有许可详情资源", info.noteRes != 0)
             // Spleeter/Demucs 走 HF；UVR 走 GitHub Release（镜像不了）。
             assertTrue(
                 "${info.pack} 来源应为 HF 或 GitHub：${info.sourceUrl}",
@@ -39,13 +40,15 @@ class ModelCatalogTest {
         )
         for (p in uvrPacks) {
             val info = ModelCatalog.info(p)
-            assertTrue(
+            assertEquals(
                 "${p} 应标注 UVR 的 MIT 模型声明",
-                info.license.contains("MIT") && info.license.contains("UVR"),
+                pub.miku.neuralstem.R.string.model_license_mit_uvr,
+                info.licenseRes,
             )
-            assertTrue(
-                "${p} 的许可详情必须包含 UVR 署名要求",
-                info.licenseNote.contains("署名") && info.licenseNote.contains("UVR"),
+            assertEquals(
+                "${p} 的许可详情应使用 UVR 模板（含署名要求）",
+                pub.miku.neuralstem.R.string.model_uvr_note,
+                info.noteRes,
             )
             assertTrue(
                 "${p} 必须给出上游 TRvlvr 模型仓库地址",

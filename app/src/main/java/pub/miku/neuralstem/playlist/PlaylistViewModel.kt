@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
+import pub.miku.neuralstem.R
 import pub.miku.neuralstem.BuildConfig
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
@@ -155,7 +156,7 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
         val snapshot = _lists.value
         ioWorker.launch {
             val ok = store.saveMerged(snapshot)
-            _saveError.value = if (ok) null else "歌单保存失败：请检查存储空间/权限"
+            _saveError.value = if (ok) null else getApplication<Application>().getString(R.string.playlist_save_failed)
         }
     }
 
@@ -330,7 +331,7 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (spatial) {
                 Log.i(TAG, "appendTrackChecked 跳过无法解码的空间音频（AVS3）：$title")
-                _importNotice.value = "已跳过无法解码的空间音频（AVS3）：$title"
+                _importNotice.value = getApplication<Application>().getString(R.string.playlist_skipped_spatial_one, title)
                 return@launch
             }
             appendTrack(listId, PlaylistStore.TrackRef(uri.toString(), title))
@@ -423,7 +424,7 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
         val found = withContext(Dispatchers.IO) { scanAudio(ctx, treeUri) }
         Log.i(TAG, "importFolder: ${found.size} audio files from selected folder")
         found.take(3).forEach { Log.i(TAG, "   例：${it.title}") }
-        val name = root.name ?: "导入的文件夹"
+        val name = root.name ?: getApplication<Application>().getString(R.string.playlist_imported_folder)
         _lists.value = if (intoListId != null) {
             _lists.value.map { p ->
                 // ★ 默认歌单**永不变为 FOLDER**（它是文件歌单；即便被误传也不改）。
@@ -503,7 +504,7 @@ class PlaylistViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (skippedSpatial > 0) {
-            _importNotice.value = "已跳过 $skippedSpatial 个 AVS3 空间音频文件（当前版本不含解码器）"
+            _importNotice.value = getApplication<Application>().getString(R.string.playlist_skipped_spatial_many, skippedSpatial)
         }
         Log.i(TAG, "importFiles: ${found.size}/${uris.size} 首可导入")
         if (found.isEmpty()) return

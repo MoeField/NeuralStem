@@ -160,7 +160,7 @@
     <string name="page_back">返回</string>
     <!-- 模型库：体积分节 -->
     <string name="models_group_header">%1$s · %2$d 个模型</string>
-    <string name="models_group_hint">%1$s</string>
+    <string name="models_group_hint">本机 %1$s</string>
     <string name="models_rtf_unknown">未测</string>
     <string name="models_rtf_value">实测 %1$s</string>
     <string name="models_delete">删除</string>
@@ -279,4 +279,72 @@
     <string name="duration_minutes_seconds">%1$d 分 %2$d 秒</string>
     <string name="duration_minutes">%1$d 分钟</string>
     <string name="duration_seconds">%1$d 秒</string>
+    <!-- 模型目录（UI 文案走资源，中文/英文各一份） -->
+    <string name="model_spleeter2_name">Spleeter 2 轨（人声 + 伴奏）</string>
+    <string name="model_spleeter4_name">Spleeter 4 轨（人声/鼓/贝斯/其他）</string>
+    <string name="model_demucs_name">Demucs（htdemucs，音质优先）</string>
+    <string name="model_uvr_9482_name">UVR 9482（UVR 里最快）</string>
+    <string name="model_uvr_kara_name">UVR KARA（伴奏/卡拉OK 导向）</string>
+    <string name="model_uvr_voc_ft_name">UVR Voc_FT（人声导向）</string>
+    <string name="model_uvr_inst_hq3_name">UVR Inst_HQ_3（去人声最强）</string>
+    <string name="model_uvr_main_name">UVR Main（通用）</string>
+    <string name="model_exp_name">【实验】%1$s</string>
+    <string name="model_license_mit">MIT</string>
+    <string name="model_license_apache2">Apache-2.0</string>
+    <string name="model_license_mit_upstream">MIT（上游）</string>
+    <string name="model_license_mit_uvr">MIT（UVR 声明）</string>
+    <string name="model_spleeter2_note">模型源自 Deezer Spleeter（MIT）。本 ONNX 文件由 sherpa-onnx 官方账号（csukuangfj）转换分发。</string>
+    <string name="model_spleeter4_note">模型源自 Deezer Spleeter 架构，转换与分发仓库标注 Apache-2.0。体积 4 × 19.7MB，音质与 2 轨同代（只提升粒度）。</string>
+    <string name="model_demucs_note">模型权重源自 Meta Demucs（MIT）。本文件为社区转换的 ONNX 格式（转换仓库未额外声明许可），按上游 MIT 使用。⚠️ 体积 172MB，仅建议旗舰机；中端机分离慢于播放。</string>
+    <string name="model_uvr_note">模型由 UVR 核心开发者训练。UVR 官方 README 声明其模型按 MIT 使用，并要求第三方开发者署名 UVR 及其开发者（%1$s）。本 ONNX 由 k2-fsa/sherpa-onnx 转换分发。注意：Blane187/all_public_uvr_models 等聚合仓库还混有 Demucs、MDX23C、Kim 等第三方权重，不能把整个仓库统称 MIT；本应用只使用 UVR-MDX-NET 系列。&#10;&#10;速度（%2$s）。</string>
+    <string name="model_exp_note">模型由 UVR 核心开发者训练。UVR 官方 README 声明其模型按 MIT 使用，并要求第三方开发者署名 UVR 及其开发者（%1$s）。本 ONNX 由 k2-fsa/sherpa-onnx 转换分发。注意：聚合仓库不能把混入的 Demucs/MDX23C/Kim 等第三方权重统称 MIT；本应用只使用 UVR-MDX-NET 系列。\n\n实验性质：stem 顺序已用 NCC 实证（2026-10-20），但音质未做主观评估；与正式模型存在音质重叠，不建议作为长期首选。&#10;&#10;速度（%2$s）。</string>
+    <string name="model_src_auto">自动</string>
+    <string name="model_src_hf">HuggingFace（官方）</string>
+    <string name="model_src_hf_mirror">hf-mirror（国内镜像）</string>
+    <!-- 通知 / 歌单 / 提示 -->
+    <string name="sep_notif_preparing">准备中…</string>
+    <string name="sep_notif_running">分离中 %1$d%%</string>
+    <string name="playlist_default_name">默认歌单</string>
+    <string name="playlist_imported_folder">导入的文件夹</string>
+    <string name="playlist_save_failed">歌单保存失败：请检查存储空间/权限</string>
+    <string name="playlist_skipped_spatial_one">已跳过无法解码的空间音频（AVS3）：%1$s</string>
+    <string name="playlist_skipped_spatial_many">已跳过 %1$d 个 AVS3 空间音频文件（当前版本不含解码器）</string>
+    <string name="app_sep_done_track_changed">分离完成（%1$s），但你已切歌，未切换多轨</string>
+    <string name="title_needs_decode">[需解码]</string>
+    <string name="settings_realtime_available">⚡ 实时可用</string>
+    <!-- 分离域提示 -->
+    <string name="sep_msg_busy">分离进行中，暂不能操作</string>
+    <string name="sep_msg_no_result">无分离结果，需先分离</string>
+    <string name="sep_msg_result_other_track">已有结果属于另一首曲</string>
+    <string name="sep_msg_load_failed">分离结果加载失败</string>
+    <string name="sep_msg_load_timeout">分离结果加载超时</string>
+    <string name="sep_msg_decode_timeout">解码超时</string>
+    <string name="sep_msg_stalled">分离长时间无进度</string>
+    <string name="sep_msg_cancel_slow">正在停止分离，请稍候</string>
+    <string name="sep_msg_clear_busy">请先取消分离并关闭分离开关</string>
+    <string name="sep_msg_export_missing">没有可导出的完整分离结果</string>
+    <string name="sep_msg_incomplete">分离尚未完整，暂不能打开</string>
+    <string name="sep_msg_finished_available">分离完成，可打开分离开关</string>
+    <!-- 分离域错误 / 下载错误 / AVS3 提示 -->
+    <string name="sep_err_missing_input">缺少输入文件</string>
+    <string name="sep_err_start_failed">启动失败：%1$s</string>
+    <string name="sep_err_player_not_ready">播放器未就绪</string>
+    <string name="sep_err_stem_missing">stem 文件缺失</string>
+    <string name="sep_err_load_failed">载入失败</string>
+    <string name="sep_err_track_changed">当前曲已切换，请重试</string>
+    <string name="sep_err_export_on_page">导出由分离页处理</string>
+    <string name="sep_cache_cleared">已清理 %1$d 个缓存</string>
+    <string name="sep_err_edge_files_missing">边分离结果文件缺失</string>
+    <string name="dl_err_delete">无法删除损坏文件 %1$s</string>
+    <string name="dl_err_rename">无法重命名 %1$s → %2$s</string>
+    <string name="dl_err_dns">无法解析域名（网络不可用或域名被屏蔽）。可尝试切换下载源，或检查手机网络。</string>
+    <string name="dl_err_timeout">连接超时。可尝试切换下载源（hf-mirror）。</string>
+    <string name="dl_err_server">服务器返回错误（%1$s）。模型仓库可能已变更，请到设置页查看来源链接。</string>
+    <string name="dl_err_sha">模型文件 SHA-256 校验失败：%1$s</string>
+    <string name="dl_err_redirect">重定向失败（HTTP %1$d，Location=%2$s）</string>
+    <string name="avs3_err_no_ncm">此构建未包含 NCM 支持</string>
+    <string name="avs3_err_unknown">未知错误</string>
+    <string name="avs3_err_ncm_failed">NCM 处理失败</string>
+    <string name="avs3_err_no_decoder">此构建未包含 AVS3 解码器</string>
+    <string name="avs3_err_decode_failed">解码失败</string>
 </resources>

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import pub.miku.neuralstem.R
 import pub.miku.neuralstem.spike.EdgeSeparationSession
 import pub.miku.neuralstem.spike.SeparationRepository
 import pub.miku.neuralstem.spike.SherpaSourceSeparation
@@ -113,7 +114,7 @@ class SeparationDomain private constructor(private val app: Application) {
     fun start(request: StartRequest): Boolean {
         val current = controller.snapshot.value.currentTrackKey
         if (!SeparationGuards.requestMatchesCurrent(request, current)) {
-            _notices.tryEmit("当前曲已切换，请重试")
+            _notices.tryEmit(app.getString(R.string.sep_err_track_changed))
             return false
         }
         // ★P0 #2：不能在这里清 activeJobId。若 reducer 把“运行中再 Start”转成
@@ -235,13 +236,15 @@ class SeparationDomain private constructor(private val app: Application) {
             }
             is SeparationEffect.LoadStems -> loadStems(effect)
             is SeparationEffect.DetachStems -> playerBridge?.detachStems()
-            is SeparationEffect.Export -> _notices.tryEmit("导出由分离页处理")
+            is SeparationEffect.Export -> _notices.tryEmit(app.getString(R.string.sep_err_export_on_page))
             SeparationEffect.ClearCache -> {
                 val n = repo.clearCache()
-                _notices.tryEmit(if (n >= 0) "已清理 $n 个缓存" else "分离进行中，暂不能清缓存")
+                _notices.tryEmit(if (n >= 0) app.getString(R.string.sep_cache_cleared, n) else "分离进行中，暂不能清缓存")
             }
             is SeparationEffect.StopForeground -> Unit // SeparationService 自己观察终态后 stopSelf
-            is SeparationEffect.Notify -> _notices.tryEmit(effect.message)
+            is SeparationEffect.Notify -> _notices.tryEmit(
+                effect.messageRes?.let { app.getString(it) } ?: effect.text.orEmpty(),
+            )
         }
     }
 
@@ -277,7 +280,7 @@ class SeparationDomain private constructor(private val app: Application) {
         val request = effect.request
         val file = request.sourcePath?.let(::File)
         if (file == null) {
-            sendDomain(SeparationEvent.Domain.JobFailed(effect.jobId, "缺少输入文件"))
+            sendDomain(SeparationEvent.Domain.JobFailed(effect.jobId, app.getString(R.string.sep_err_missing_input)))
             return
         }
         try {
@@ -301,19 +304,19 @@ class SeparationDomain private constructor(private val app: Application) {
             Log.i(TAG, "startEngine job=${effect.jobId} backend=${request.backend}")
         } catch (t: Throwable) {
             Log.e(TAG, "startEngine failed", t)
-            sendDomain(SeparationEvent.Domain.JobFailed(effect.jobId, "启动失败: ${t.message}"))
+            sendDomain(SeparationEvent.Domain.JobFailed(effect.jobId, app.getString(R.string.sep_err_start_failed, t.message)))
         }
     }
 
     private fun loadStems(effect: SeparationEffect.LoadStems) {
         val bridge = playerBridge
         if (bridge == null) {
-            sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, "播放器未就绪"))
+            sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, app.getString(R.string.sep_err_player_not_ready)))
             return
         }
         val files = effect.files.paths.map(::File).filter { it.exists() }
         if (files.size != effect.files.paths.size) {
-            sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, "stem 文件缺失"))
+            sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, app.getString(R.string.sep_err_stem_missing)))
             return
         }
         armTimeout(effect.jobId, OperationKind.LOADING_STEMS, LOAD_TIMEOUT_MS)
@@ -321,7 +324,7 @@ class SeparationDomain private constructor(private val app: Application) {
         if (ok) {
             sendDomain(SeparationEvent.Domain.StemsLoaded(effect.jobId, effect.files))
         } else {
-            sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, "载入失败"))
+            sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, app.getString(R.string.sep_err_load_failed)))
         }
     }
 
@@ -433,7 +436,7 @@ class SeparationDomain private constructor(private val app: Application) {
                 val vf = state.vocalsFile
                 val af = state.accompanimentFile
                 if (vf == null || af == null) {
-                    sendDomain(SeparationEvent.Domain.JobFailed(jobId, "边分离结果文件缺失"))
+                    sendDomain(SeparationEvent.Domain.JobFailed(jobId, app.getString(R.string.sep_err_edge_files_missing)))
                     return
                 }
                 val total = edge.totalFrames.toLong().coerceAtLeast(0L)
