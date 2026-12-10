@@ -8,7 +8,7 @@
 | Student ID | 72515069 |
 | Project | NeuralStem — an offline Android music player with on-device stem separation |
 | Repository | <https://github.com/MoeField/NeuralStem> |
-| Version covered | v0.4.9 (2026-12-10) |
+| Version covered | v0.4.10 (2026-12-10) |
 | Date | December 2026 |
 
 ---
@@ -259,7 +259,7 @@ Four principles shaped the implementation, and most of the architecture follows 
 | Concurrency | Kotlin Coroutines | 1.11.0 |
 | Background | `MediaSessionService` + `dataSync` foreground service | — |
 
-**Table 4.** Technology stack (versions at v0.4.9).
+**Table 4.** Technology stack (versions at v0.4.10).
 
 ---
 
@@ -586,7 +586,7 @@ progress bar remains available for that purpose. The ring is for orientation, th
 **Figure 4.** The player in multi-track mode with the coloured stem rings (left), the separation
 policy with tiers derived from the measured device speed, the settings root, and the light theme.
 The outer ticks in the first screenshot are separation progress. Screenshots taken on a BLUEFOX
-BF00A (Android 16); the screenshots were taken on v0.4.8 and the UI is unchanged in v0.4.9 (only text).
+BF00A (Android 16); the screenshots were taken on v0.4.8 and the UI is unchanged in v0.4.10 (only text).
 
 #### 5.5.3 Mixing stems
 
@@ -617,8 +617,9 @@ it as a first-class process rather than a spinner:
 **Figure 5.** Separating while playing: the prefix that is not yet separated is reported explicitly
 and the automatic switch to the separated stems is announced in a toast (left). The stem mixer with
 solo engaged on the accompaniment (middle), and the model library grouped by download size with the
-measured speed of each group (right). Stem labels, durations and the model catalogue are localised
-(v0.4.9); the screenshots predate that pass, so the model names still appear in Chinese here.
+measured speed of each group (right). Stem labels, durations, the model catalogue and the error-path strings are
+localised (v0.4.9–v0.4.10); the screenshots predate that pass, so the model names still appear in
+Chinese here.
 
 #### 5.5.5 The story behind the application
 
