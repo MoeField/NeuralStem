@@ -9,7 +9,7 @@ single submission. The table maps each requirement to the file that satisfies it
 
 | Requirement | Delivered | File |
 |---|---|---|
-| Poster | ✔ A4, 300 dpi, print-ready | `NeuralStem-Poster.pdf` (PNG alongside) |
+| Poster | ✔ A4, 300 dpi, print-ready, EN + 中文 | `NeuralStem-Poster.pdf`, `NeuralStem-Poster-zh.pdf` |
 | Social media posts | ✔ 3 posts (EN launch, 中文 小红书, EN engineering) | `NeuralStem-Social-Posts.md` |
 | Video | ◐ Script ready (90 s, shot-by-shot) + a silent 26 s device demo with captions | `NeuralStem-Video-Script.md`, `NeuralStem-Demo.mp4` |
 

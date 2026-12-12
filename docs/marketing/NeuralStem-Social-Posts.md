@@ -46,7 +46,8 @@ Three ready-to-post variants. All claims match the report; no numbers are invent
 
 | Asset | File | Use |
 |---|---|---|
-| Poster (A4, 300 dpi) | `NeuralStem-Poster.pdf` / `.png` | week-13 marketing submission, print or post |
+| Poster, English (A4, 300 dpi) | `NeuralStem-Poster.pdf` / `.png` | print or post |
+| Poster, 中文（A4, 300 dpi） | `NeuralStem-Poster-zh.pdf` / `.png` | 国内平台发布 |
 | 90-second demo script | `NeuralStem-Video-Script.md` | record a screen capture + voice-over |
 | Screenshots | repository `docs/figures/screens-*.png` | crop for posts |
 | Demo clip (optional) | record with `adb shell screenrecord` | attach to the post |
