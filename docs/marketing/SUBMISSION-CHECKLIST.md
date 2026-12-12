@@ -11,8 +11,7 @@ single submission. The table maps each requirement to the file that satisfies it
 |---|---|---|
 | Poster | ✔ A4, 300 dpi, print-ready | `NeuralStem-Poster.pdf` (PNG alongside) |
 | Social media posts | ✔ 3 posts (EN launch, 中文 小红书, EN engineering) | `NeuralStem-Social-Posts.md` |
-| Video | ◐ Script ready (90 s, shot-by-shot); recording is the remaining step | `NeuralStem-Video-Script.md` |
-| Optional demo clip | screen recording of the flow; silent, captions in the script | record on device |
+| Video | ◐ Script ready (90 s, shot-by-shot) + a silent 26 s device demo with captions | `NeuralStem-Video-Script.md`, `NeuralStem-Demo.mp4` |
 
 Because the brief says "Video / Social Media posts / Poster **etc.**", the poster plus the posts
 already satisfy it. A recorded video is still the strongest option if one is required.
