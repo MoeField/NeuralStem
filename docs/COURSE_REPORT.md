@@ -405,6 +405,9 @@ v0.4.5:
    duration against small fluctuations, and to keep the smoothing anchor keyed on the track name
    only — including the duration in the key caused a re-anchor on every duration update.
 
+In multi-track mode the same envelope is drawn once per stem and coloured by stem, so the ring shows
+which parts of the track exist as separated audio and which are still the original mix.
+
 ### 5.2 Separation pipeline
 
 #### 5.2.1 State machine
@@ -610,10 +613,11 @@ equalizer sits directly below the mixer on the same page, so tone and balance ar
 Separation is the part of the application where the system can fail slowly, so the interface treats
 it as a first-class process rather than a spinner:
 
-- **Tiers are derived, not declared.** On first launch a short benchmark measures the device and
-  groups models into speed tiers (≥2×, 0.9–2×, 0.4–0.9×, <0.4× realtime). The separation screen only
-  offers tiers that are installed and enabled, so a user on a slow phone is never invited to pick a
-  model that would take twenty minutes.
+- **Tiers are derived, not declared, and the user can prune them.** On first launch a short
+  benchmark measures the device and groups models into speed tiers (≥2×, 0.9–2×, 0.4–0.9×, <0.4×
+  realtime). The separation screen only offers tiers that are installed and enabled, so a user on a
+  slow phone is never invited to pick a model that would take twenty minutes. Tiers can be disabled
+  individually, and where several installed models share a tier the user chooses which one it uses.
 - **Progress is shown in two places.** The separation page shows a progress ring, and the player's
   outer ring is ticked with separation progress, so the state is visible while listening.
 - **Coverage is shown honestly.** Before the watermark, the waveform is drawn as "not yet
@@ -630,16 +634,26 @@ UI language.
 
 #### 5.5.5 The story behind the application
 
-The name is a contraction of *neural* (the on-device model) and *stem* (the isolated parts of a
-recording). The project started from a personal use case: learning a song by removing the vocals,
-and transcribing a bass line by isolating it. Existing tools for that either upload the audio to a
-server or assume a desktop, so the design brief became: **a player that happens to separate, rather
-than a separation tool that happens to play**.
+The name is a contraction of *neural* and *stem*. The project started from a personal use case —
+learning a song by removing the vocals, transcribing a bass line by isolating it — and existing
+tools either upload the audio or assume a desktop, so the brief became: **a player that happens to
+separate, rather than a separation tool that happens to play**.
 
 That inversion explains most of the product decisions: separation runs inside a normal listening
 session, the player works before any model is downloaded, models are optional and swappable, and
 nothing requires an account or a network. Slowness is not hidden but designed around — tier
 selection, "separate while playing", honest coverage — which is where most of the effort went.
+
+#### 5.5.6 Localisation
+
+Every user-facing string lives in Android string resources rather than in Kotlin literals. That
+includes the parts that are easy to forget because they look like data: the 20-entry model
+catalogue (display names, licence notes, speed annotations), the separation-domain notices, and
+download and decode errors. Catalogue entries therefore hold resource IDs and arguments, not text,
+and the UI resolves them with `stringResource`; the same mechanism serves the notification text and
+the track-title badges. The English build was verified on the device rather than in the IDE — the
+screenshots in Figures 4 and 5 are from that build — and the Chinese original is preserved as the
+default resource set.
 
 ### 5.6 Native layer
 
@@ -676,15 +690,13 @@ issue them.
 
 Three lifecycle paths matter:
 
-- **Configuration change.** Compose recomposes and the ViewModels survive; nothing about playback
-  moves. The only work is re-reading session state into UI state.
-- **Activity destruction and recreation.** The service keeps playing; the new activity rebuilds its
-  UI from session extras (current track, stems, speed, pitch) and from the playlist store. Debug-only
-  automation intents are consumed once and guarded by a `rememberSaveable` flag so that a rotation
-  cannot replay them.
-- **Process death.** The system restarts the media service; the queue is reloaded from
-  `playlists.json`, and the session restore path re-attaches the stems that are still cached. If the
-  cache was evicted, the track plays unseparated and the UI says so.
+- **Configuration change.** Compose recomposes, ViewModels survive; only session state is re-read.
+- **Activity recreation.** The service keeps playing and the new activity rebuilds from session
+  extras and the playlist store; debug-only automation intents are consumed once and guarded by
+  `rememberSaveable` so a rotation cannot replay them.
+- **Process death.** The service restarts, the queue reloads from `playlists.json`, and the restore
+  path re-attaches stems that are still cached; if the cache was evicted, playback continues
+  unseparated and the UI says so.
 
 #### 5.7.2 Background execution and the media session
 
@@ -761,7 +773,8 @@ inferred from `isPlaying`, which is unreliable in multi-track mode.
 
 **Table 10.** Packaging and compatibility decisions.
 
-Two compatibility details deserve mention. First, the native sherpa-onnx libraries are not aligned
+Release APKs are also published through a self-hosted F-Droid index with a stable signing key and
+URL, so users can install and receive updates without Google Play. Two compatibility details deserve mention. First, the native sherpa-onnx libraries are not aligned
 for 16 KB memory pages, which devices running Android 15+ with 16 KB pages require and which Google
 Play began enforcing during 2025; the project uses
 `useLegacyPackaging` and documents the limitation rather than silently shipping a package that
@@ -947,13 +960,11 @@ the report says so instead of resolving it.
 
 ### 7.1 Functional verification
 
-Functional behaviour was verified through three channels:
-
-- **JVM unit tests** (534 cases, Section 7.2) for logic, state machines and file formats.
-- **Black-box device probes** driven by a debug-only command service: load, play, pause, seek,
-  separate, enter/exit multi-track, change speed/pitch, export. The probes assert via `logcat`,
-  `dumpsys media_session` and the app's own probe log, and are documented in `docs/DEVELOP.md`.
-- **Soak testing** (Section 7.4) for long-running stability.
+Functional behaviour was verified through three channels: JVM unit tests (534 cases,
+Section 7.2); black-box device probes driven by a debug-only command service (documented in
+`docs/DEVELOP.md`), covering load, play, seek, separate, enter/exit multi-track, speed, pitch and
+export and asserting through `logcat`, `dumpsys media_session` and the app's own probe log; and
+soak testing (Section 7.4).
 
 The functional requirements listed in Section 3.1 are implemented as follows; the last column names the
 evidence, which is either a test class or a device probe protocol.
@@ -1101,9 +1112,8 @@ operate on one position instead of four.
 **Testing pure logic, isolating the platform.** Treating AudioTrack and the separation repository
 as injectable interfaces turned two of the hardest subsystems into deterministic JVM tests.
 
-**Letting the build system be part of the project.** The ARM64 script and CI job are unusual for a
-course project, but they encode knowledge that would otherwise be lost, and they caught real
-breakage within their first hour.
+**Letting the build system be part of the project.** The ARM64 script and CI job encode knowledge
+that would otherwise be lost — and caught real breakage within their first hour.
 
 ### 8.2 What was hard
 
@@ -1200,8 +1210,7 @@ Listed alphabetically; in-text citations are author–year.
 ```text
 app/src/main/java/pub/miku/neuralstem/
 ├── player/      PlayerViewModel, PlaybackService, StemMixer, SonicStage, Eq*, Waveform*
-├── spike/       SeparationDomain (state/), SeparationRepository, EdgeSeparationSession,
-│                 Streaming/SegmentedSeparator, Demucs*, WavIo, RangeManifest
+├── spike/       SeparationDomain (state/), Repository, EdgeSeparation, Separators, WavIo
 ├── playlist/    PlaylistStore, PlaylistViewModel, importer, SAF grants
 ├── settings/    ModelCatalog, ModelDownloader, SettingsRepository, model UI
 ├── export/      StemExporter (MediaStore)
@@ -1214,31 +1223,24 @@ docs/                      architecture, invariants, step history, remediation, 
 scripts/                   licence boundary check, device gates, ARM64 local build
 ```
 
-## Appendix B. Build and verification commands
-
-```bash
-# JVM tests (any machine with the SDK)
-unset ANDROID_PREFS_ROOT
-./gradlew :app:testDebugUnitTest
-
-# On ARM64 Linux without an official toolchain
-./scripts/local-build-arm64.sh            # sets up mirrors, QEMU aapt2, runs the suite
-./scripts/local-build-arm64.sh --skip-tests
-
-# Release checks
-./gradlew :app:assembleRelease
-unzip -l app/build/outputs/apk/release/app-arm64-v8a-release.apk | grep -E 'libAVS3|libVMF'   # must be empty
-apksigner verify --print-certs app/build/outputs/apk/release/app-arm64-v8a-release.apk
-```
-
-## Appendix C. Release history (selected)
+## Appendix B. Release history (selected)
 
 | Version | Date | Highlight |
 |---|---|---|
-| v0.2.0 | 2026-10 | separation engine integration begins |
-| v0.2.61–v0.2.66 | 2026-11-25/26 | audit remediation; forensic fix of the foreground-service quota bug |
-| v0.3.0 | 2026-11-26 | `AudioSink` abstraction, fault-injection tests |
-| v0.3.1 | 2026-11-26 | `PlaybackService` 896 → 489 lines; two-hour soak with zero regressions |
-| v0.4.0–v0.4.3 | 2026-11-27/30 | licence change to GPL-3.0; F-Droid multi-version index; AVS3 import rejection |
-| v0.4.5 | 2026-12-07 | waveform streaming rework; one decode, two uses; cache adoption hardening |
-| v0.4.6–v0.4.11 | 2026-12-10 | cache-adoption fixes; English UI; thorough localisation (catalogue, notices, error paths) |
+| v0.2.0–v0.2.66 | 2026-10/11 | separation engine integration; audit remediation and the foreground-quota fix |
+| v0.3.0–v0.3.1 | 2026-11-26 | `AudioSink` abstraction, fault-injection tests; service refactor and two-hour soak |
+| v0.4.0–v0.4.5 | 2026-11/12 | licence change to GPL-3.0; F-Droid index; AVS3 rejection; streaming rework and cache adoption |
+| v0.4.6–v0.4.11 | 2026-12-10 | cache-adoption fixes; English UI; thorough localisation (catalogue, notices, errors) |
+
+## Appendix C. Build and verification commands
+
+```bash
+# JVM tests (SDK on PATH)
+unset ANDROID_PREFS_ROOT; ./gradlew :app:testDebugUnitTest
+# ARM64 from scratch: mirrors, QEMU aapt2, full suite
+./scripts/local-build-arm64.sh
+# Release: signed APKs, then check the licence boundary
+./gradlew :app:assembleRelease
+unzip -l app/build/outputs/apk/release/app-arm64-v8a-release.apk | grep -E 'libAVS3|libVMF'  # empty
+apksigner verify --print-certs app/build/outputs/apk/release/app-arm64-v8a-release.apk
+```
