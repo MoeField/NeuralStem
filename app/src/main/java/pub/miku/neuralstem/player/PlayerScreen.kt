@@ -510,7 +510,12 @@ private fun ControlsArea(
         //     它控制什么；“分离”相当于标题，成本约 50px 但消除歧义。
         //   • 状态用 `·` 分隔，比全角冒号更紧凑。
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            // ★v0.4.14：整行可点，Switch 只做展示（onCheckedChange = null）。
+            //   真机上出现过 Switch 自身收不到点击、但行内其它控件正常的情况；
+            //   把交互放到行上更稳，点击区域也更大。
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onSeparationToggle(!state.isMultiTrack) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -563,11 +568,7 @@ private fun ControlsArea(
             }
             Switch(
                 checked = state.isMultiTrack,
-                onCheckedChange = { onSeparationToggle(it) },
-                // ★v0.4.12：**不再**按「edge 进度非空且未切多轨」禁用开关。
-                //   该判据在进程重启 / 边分离中断后会残留（进度值还在，任务已停），
-                //   开关被永久禁用且点了毫无反馈 —— 真机实报「怎么点也开不开」。
-                //   现在失败路径统一走 onHint（提示 + 去分离页），至少是可操作的。
+                onCheckedChange = null,
                 enabled = true,
             )
         }

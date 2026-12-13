@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -588,8 +589,16 @@ fun SeparationScreen(
         //   于是“无分离结果”时点下去**没有任何反馈**，看着就是开关坏了。
         //   现在与播放器页一致：失败给提示条。
         val noSepHint = stringResource(R.string.sep_none_hint)
+        val toggleRow: () -> Unit = {
+            val on = !separationOn
+            val ok = onToggleSeparation(on)
+            if (on && !ok) onHint(noSepHint, null, null)
+        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            // ★v0.4.14：整行可点，Switch 只做展示（与播放器页一致）。
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = toggleRow),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -603,15 +612,7 @@ fun SeparationScreen(
             }
             Switch(
                 checked = separationOn,
-                onCheckedChange = { on ->
-                    // ★2026-11-01：接住返回值 —— 无分离结果时给提示条。
-                    //   分离页本身就在“该做什么”的地方（下方就是档位按钮），
-                    //   所以提示条不带动作按钮，纯告知。
-                    val ok = onToggleSeparation(on)
-                    if (on && !ok) onHint(noSepHint, null, null)
-                },
-                // ★v0.4.12：不再因 busy 禁用。busy 在任务中断/进程重启后可能残留，
-                //   开关会永久点不动；现在点失败只弹提示条（本页下方就是档位按钮）。
+                onCheckedChange = null,
                 enabled = hasSong,
             )
         }

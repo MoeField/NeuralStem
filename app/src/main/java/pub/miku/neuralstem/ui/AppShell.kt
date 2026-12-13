@@ -222,24 +222,18 @@ fun AppShell(
     // ★P1：分离开关改由 Domain attach/detach；Bridge 负责真正 load/exit。
     val domainToggleSeparation: (Boolean) -> Boolean = { on ->
         if (on) {
-            // ★v0.4.13：用 Domain 自己的 tryAttach（canAttach 的完整判据）代替
-            //   AppShell 里那份较弱的 inline 判断。inline 判断会漏掉
-            //   「attachment 已是 Loaded / currentTrackKey 为空」等情形，导致
-            //   attach() 被调用但 reducer 直接返回原快照 —— 开关点了毫无反应、
-            //   也没有提示，真机复现为「怎么点也开不开」。
-            if (separationDomain.tryAttach()) {
-                true
-            } else if (playerVm.toggleSeparation(true)) {
-                // Domain 不可附着时，先试播放器内存里的 stems（edge 自动切轨路径
-                // 不经过 Domain.attach）。
-                Log.i("AppShell", "domain tryAttach 不可用 → 回退 PlayerViewModel.toggleSeparation(true)")
+            // ★v0.4.14：开关不做"静默挂载"了。
+            //
+            // 之前先 tryAttach / toggleSeparation，成功就返回 true —— 但这两条路都可能
+            // "返回成功、状态却没变"（Domain 的 effect 没真正执行 / 播放器内存 stems 过期），
+            // 用户看到的就是"点了没反应、也没有提示"。多轮真机复现后放弃这种隐式分支。
+            //
+            // 现在的语义：**开 = 去分离页并开始分离**（有缓存则秒完成，完成后 Domain 自动
+            // LoadStems 进多轨）。一步到位、状态可见，失败也有分离页自己的错误提示。
+            if (playerVm.state.value.isMultiTrack) {
                 true
             } else {
-                // ★v0.4.13：都不行 = Domain 没有 job（冷启动后 job 是内存态）。
-                //   不再只弹一条提示让用户自己找路：直接跳到分离页并**自动开始**分离。
-                //   分离有磁盘缓存时是毫秒级命中，完成后 Domain 自动 LoadStems → 进多轨，
-                //   所以用户视角是「点一下开关，稍等就进多轨」，而不是「点了没反应」。
-                Log.i("AppShell", "domain tryAttach 不可用 → 跳分离页并自动开始（缓存命中则秒完成）")
+                Log.i("AppShell", "分离开关(on) → 跳分离页并自动开始")
                 autoStartSeparate++
                 current = AppDestination.SEPARATE
                 true
