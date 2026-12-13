@@ -268,8 +268,8 @@ Background execution falls into a low-priority cgroup and can take about 2× lon
 > See [`docs/AV3A_INVESTIGATION.md`](docs/AV3A_INVESTIGATION.md) for the FFmpeg/OpenHarmony/Media3
 > support and license investigation.
 
-Many tracks downloaded from NetEase Cloud Music use **AVS3-P3** (MP4 codec tag `av3a`), which Android
-does not support natively. In a typical private NetEase directory (1001 files):
+Some tracks downloaded from NetEase Cloud Music use **AVS3-P3** (MP4 codec tag `av3a`), which Android
+does not support natively. One private NetEase directory measured on a developer machine (1001 files):
 
 | Extension | Count | Internal codec |
 |---|---|---|
@@ -278,7 +278,10 @@ does not support natively. In a typical private NetEase directory (1001 files):
 | `.flac` | 45 | natively supported ✅ |
 | `.mp3` | 4 | natively supported ✅ |
 
-In other words: **"not encrypted" does not mean "playable"** — those `.m4a` files are still AVS3 inside.
+> ⚠️ **This is a biased sample, not a representative distribution.** That machine had preferentially
+> downloaded spatial-audio versions, so the `av3a` share above is an upper bound — a typical library will
+> contain far fewer AVS3-P3 files. What the table does show is narrow: **"not encrypted" does not mean
+> "playable"** — those `.m4a` files are still AVS3 inside.
 
 ### Why the decoder is not in this repository
 

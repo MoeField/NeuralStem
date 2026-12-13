@@ -265,8 +265,8 @@ CI 用 Repository Secrets（`KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS
 > AV3A 的 FFmpeg/OpenHarmony/Media3 支持边界与许可调查见
 > [`docs/AV3A_INVESTIGATION.md`](docs/AV3A_INVESTIGATION.md)。
 
-网易云音乐下载的音频大量使用 **AVS3-P3** 编码（MP4 里 codec tag 为 `av3a`），
-Android 原生不支持。实测一个典型的网易云私有目录（1001 个文件）：
+网易云音乐下载的部分音频使用 **AVS3-P3** 编码（MP4 里 codec tag 为 `av3a`），
+Android 原生不支持。在一台开发机上的网易云私有目录（1001 个文件）实测：
 
 | 扩展名 | 数量 | 内部编码 |
 |---|---|---|
@@ -275,7 +275,9 @@ Android 原生不支持。实测一个典型的网易云私有目录（1001 个�
 | `.flac` | 45 | 原生支持 ✅ |
 | `.mp3` | 4 | 原生支持 ✅ |
 
-也就是说：**「没加密」不等于「能播」** —— 那些 `.m4a` 只是没套 NCM 壳，里面仍是 AVS3。
+> ⚠️ **这是有偏样本，不代表一般分布**：这台机器下载时优先选了空间音频版本，所以上面的 `av3a`
+> 占比是上限，常见曲库里 AVS3-P3 的比例会低得多。这张表只想说明一件事：
+> **「没加密」不等于「能播」** —— 那些 `.m4a` 只是没套 NCM 壳，里面仍是 AVS3。
 
 ### 为什么仓库里不含解码器
 

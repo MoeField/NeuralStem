@@ -15,7 +15,10 @@
 
 ## 2. AVS3-P3 参考实现（不在仓库）
 
-AVS3-P3（`av3a`）的 UWA 参考实现受 **UWA Code Sharing Policy** 限制，**不随本仓库分发**：
+AVS3-P3（`av3a`）的 UWA 参考实现受 **UWA Audio Vivid 代码共享政策**限制，**不随本仓库分发**。
+UWA 官方 FAQ 说明：Audio Vivid 参考代码适用与 HDR Vivid（UWA Code Sharing Policy）**不同的另一份政策**，
+且下载技术资料需要 UWA 会员账号。相关专利池、商标与标准文本边界见
+[`AV3A_INVESTIGATION.md`](AV3A_INVESTIGATION.md) 第 9 节：
 
 - `app/src/main/cpp/avs3dec/`（参考源码）
 - `app/src/main/jniLibs/arm64-v8a/libAVS3AudioDec.so`
