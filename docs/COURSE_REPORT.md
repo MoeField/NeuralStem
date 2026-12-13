@@ -1142,6 +1142,7 @@ stem-specific effects) in favour of making the existing behaviour predictable.
 | AVS3-P3 unsupported in release | Those tracks cannot play | Import is rejected with an explanation; bridge available for local builds |
 | MP3 seek stutter on some ROMs | Brief audio glitch on seek | Automatic recovery, documented |
 | Native libraries not 16 KB aligned | Loader may reject them on 16 KB-page devices | `useLegacyPackaging`; documented; would need rebuilt libraries for Play's 16 KB requirement |
+| Separation toggle can be unreachable in some states | After a cold start or an interrupted edge run the toggle may refuse to turn on | Documented workaround: start separation from the Separate page; a redesign (persisted stem paths + a local toggle) is planned rather than another patch |
 
 **Table 19.** Known limitations.
 
@@ -1175,6 +1176,12 @@ Taken together, the project is a study in making an expensive, asynchronous capa
 a hard real-time one: separation may fail, lag or be absent, while playback may not. Most of the
 architecture follows from that asymmetry, and the contribution described here is the set of
 invariants, tests and honest interfaces that keep the boundary between the two observable.
+
+The project is not finished at submission. The separation toggle still has state-machine edge cases
+(Table 19); the intended response is a redesign rather than another patch, and the repository, issue
+tracker and release channel will remain active after the course ends. That commitment is deliberate:
+a practising tool is only useful if it keeps working on new Android releases, and the invariants,
+tests and CI described here exist to make that maintenance tractable rather than heroic.
 
 ---
 
