@@ -2,6 +2,8 @@
 
 package pub.miku.neuralstem.player
 
+import pub.miku.neuralstem.spike.CurrentTrackBridge
+
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
@@ -2127,7 +2129,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleSeparation(on: Boolean): Boolean {
         dumpState("toggleSep($on) 入口")
         if (on) {
-            val stems = lastStems
+            var stems = lastStems
+            if (stems.isNullOrEmpty()) {
+                // ★v0.4.13：冷启动后 lastStems 为空，但磁盘上可能已有完整缓存。
+                //   按当前曲的 content hash 找回 2 轨结果，让开关一次点击即可恢复多轨，
+                //   而不是逼用户回分离页再跑一遍（缓存命中时那一步也快，但体验是两跳）。
+                stems = runCatching {
+                    val uri = _state.value.currentUri ?: return@runCatching null
+                    val file = CurrentTrackBridge.toFile(getApplication(), Uri.parse(uri))
+                    file?.let { SeparationRepository.get(getApplication()).findCachedStems(it) }
+                }.getOrNull()
+                if (!stems.isNullOrEmpty()) {
+                    Log.i(TAG, "toggleSeparation(true): 冷启动从缓存恢复 ${stems!!.size} 个 stem")
+                    lastStems = stems
+                }
+            }
             if (stems.isNullOrEmpty()) {
                 Log.i(TAG, "toggleSeparation(true): 无分离结果 → 需先分离")
                 return false

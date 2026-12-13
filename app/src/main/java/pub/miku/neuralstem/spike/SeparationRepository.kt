@@ -1333,6 +1333,25 @@ class SeparationRepository(private val app: Application) {
             "spleeter"
         }
 
+    /**
+     * ★v0.4.13：冷启动后按当前音频文件查找**已完成的 2 轨缓存**。
+     *
+     * 进程重启会丢掉内存里的 job / lastStems，但 `stems-cache/<hash>-*-full` 还在磁盘上。
+     * 播放器的分离开关据此可以直接恢复多轨，不必让用户再点一次「分离」。
+     */
+    fun findCachedStems(source: File): List<File>? {
+        val root = File(app.filesDir, "stems-cache")
+        if (!root.isDirectory) return null
+        val hash = runCatching { contentHash(source) }.getOrNull() ?: return null
+        return root.listFiles()
+            ?.asSequence()
+            ?.filter { it.isDirectory && it.name.startsWith("$hash-") && it.name.endsWith("-full") }
+            ?.mapNotNull { dir ->
+                readCache(dir)?.let { done -> listOf(done.vocalsFile, done.accompanimentFile) }
+            }
+            ?.firstOrNull { files -> files.all { it.isFile } }
+    }
+
     private fun readCache(cacheDir: File): State.Done? {
         val manifest = File(cacheDir, "manifest.txt")
         if (!manifest.exists()) return null

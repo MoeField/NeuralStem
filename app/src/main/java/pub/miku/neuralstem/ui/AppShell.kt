@@ -222,21 +222,18 @@ fun AppShell(
     // ★P1：分离开关改由 Domain attach/detach；Bridge 负责真正 load/exit。
     val domainToggleSeparation: (Boolean) -> Boolean = { on ->
         if (on) {
-            val snap = separationDomain.snapshot.value
-            val job = snap.job
-            val canAttach = job != null &&
-                job.isTerminal &&
-                job.files != null &&
-                job.trackKey.uri == snap.currentTrackKey?.uri
-            if (canAttach) {
-                separationDomain.attach()
+            // ★v0.4.13：用 Domain 自己的 tryAttach（canAttach 的完整判据）代替
+            //   AppShell 里那份较弱的 inline 判断。inline 判断会漏掉
+            //   「attachment 已是 Loaded / currentTrackKey 为空」等情形，导致
+            //   attach() 被调用但 reducer 直接返回原快照 —— 开关点了毫无反应、
+            //   也没有提示，真机复现为「怎么点也开不开」。
+            if (separationDomain.tryAttach()) {
                 true
             } else {
-                // ★v0.4.12：Domain 没有可附着的 job（进程重启后 job 是内存态）时，
-                //   先试播放器里仍在内存的 stems（edge 自动切轨路径不经过 Domain.attach）。
-                //   仍失败才返回 false，由调用方弹「无分离结果」提示。
+                // Domain 不可附着时，再试播放器内存里的 stems（edge 自动切轨路径
+                // 不经过 Domain.attach）。仍失败则返回 false，由 UI 弹提示。
                 val ok = playerVm.toggleSeparation(true)
-                if (ok) Log.i("AppShell", "domain attach 不可用 → 回退 PlayerViewModel.toggleSeparation(true)")
+                if (ok) Log.i("AppShell", "domain tryAttach 不可用 → 回退 PlayerViewModel.toggleSeparation(true)")
                 ok
             }
         } else {
