@@ -222,6 +222,18 @@ fun AppShell(
     // ★P1：分离开关改由 Domain attach/detach；Bridge 负责真正 load/exit。
     val domainToggleSeparation: (Boolean) -> Boolean = { on ->
         if (on) {
+            // ★DIAG(v0.4.18)：临时诊断，定位后删除。把 Domain 的关键状态显示出来。
+            runCatching {
+                val d = separationDomain.snapshot.value
+                val j = d.job
+                android.widget.Toast.makeText(
+                    appCtx,
+                    "job=${j?.jobId} term=${j?.isTerminal} files=${j?.files?.paths?.size} " +
+                        "jUri=${j?.trackKey?.uri?.takeLast(20)} cUri=${d.currentTrackKey?.uri?.takeLast(20)} " +
+                        "att=${d.attachment::class.simpleName} mt=${playerVm.state.value.isMultiTrack}",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
             // ★v0.4.14：开关不做"静默挂载"了。
             //
             // 之前先 tryAttach / toggleSeparation，成功就返回 true —— 但这两条路都可能
