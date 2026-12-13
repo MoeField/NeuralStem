@@ -663,9 +663,8 @@ are memory-mapped or read into sessions at start-up; inference runs on the CPU w
 four threads for the sherpa-onnx paths and six for Demucs, which a device benchmark found to be the
 sweet spot (eight threads was about 60% slower, because the scheduler spilled onto efficiency cores).
 
-The AVS3-P3 decoder is **not** part of the repository. Its reference implementation is distributed
-under the UWA code-sharing policy, which forbids redistribution to non-members and grants no
-patent licence. The project therefore ships a MIT-licensed bridge that loads an optional
+The AVS3-P3 decoder is **not** part of the repository. Its reference code is member-only and cannot
+be redistributed, and the patent position is separate (Section 6.6.3). The project therefore ships a MIT-licensed bridge that loads an optional
 `libavs3self.so` at runtime via `dlopen`, and documents a `tools/fetch-avs3.sh` script for users
 who want to build it locally. Without the decoder, AVS3 tracks are rejected at import time and
 nothing else breaks.
@@ -930,13 +929,17 @@ so, rather than to pretend the question does not exist.
 
 #### 6.6.3 AVS3-P3: a licensing constraint, not a technical one
 
-AVS3-P3 (marketed as Audio Vivid) is an audio coding standard in the AVS3 series, developed in
-China through the AVS working group. Its reference
-implementation is distributed under the UWA code-sharing policy; as summarised in the upstream
-project's notes and in this project's licensing analysis, that policy restricts use to members,
-forbids redistribution except conditional forwarding between a member and its own downstream
-customers, is non-transferable and grants no patent licence. The project is not a UWA member, so it
-cannot lawfully ship the decoder, in source or binary form.
+AVS3-P3 is an audio coding standard in the AVS3 series, developed in China through the AVS working
+group and marketed as Audio Vivid. Its reference code is governed by the UWA's Audio Vivid
+code-sharing policy — a different instrument from the HDR Vivid policy — which is available only to
+members and does not permit redistribution; the project is not a member. The patent position is
+separate and, if anything, harder. An AVS3 audio patent pool was convened in 2023–24, but no rate
+card or essential-claim list has been published, the AVS1/AVS2 practice of royalty-free internet
+software decoders does not extend to AVS3, foreign patents may be RAND rather than free, and the
+national standard cites 3GPP EVS, whose patents sit outside the AVS pool. "Audio Vivid" is also a
+registered trademark whose class 9 covers music software, so the application and its marketing
+material call the codec AVS3-P3 rather than using the brand, and no standard tables are reproduced
+because the standard texts are not freely licensed. Sources and remaining unknowns are in `docs/AV3A_INVESTIGATION.md` §9.
 
 The engineering response keeps the boundary outside the repository, in the arrangement described
 in Section 5.6: no decoder sources or binaries are committed, the MIT-licensed bridge loads a
@@ -948,11 +951,10 @@ shipping a binary the project has no right to distribute.
 
 #### 6.6.4 How this report discusses them
 
-The report deliberately stops at the architectural level: it names the formats, explains why they
-are constrained, and describes how the software isolates itself from them. It does not reproduce
-keys, algorithms or step-by-step extraction procedures, and it claims nothing about the legality of
-any particular use beyond the narrow position above; where the project's own analysis is uncertain,
-the report says so instead of resolving it.
+The report stops at the architectural level: it names the formats, explains why they are
+constrained, and describes how the software isolates itself. It reproduces no keys, algorithms or
+extraction procedures, and claims nothing about legality beyond the narrow position above; where
+the project's own analysis is uncertain, the report says so.
 
 ---
 
