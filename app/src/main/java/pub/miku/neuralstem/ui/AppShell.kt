@@ -469,24 +469,21 @@ fun AppShell(
                         val t = playerVm.state.value.fileName
                         scope.launch { snackbarHostState.showSnackbar(appCtx.getString(R.string.app_sep_done_track_changed, t)) }
                     } else {
-                        // 正常路径必须经 Domain attach；旧直接 loadMultiTrack
-                        // 不产生 attachment，会让 detach 变成 no-op。
-                        val attached = separationDomain.tryAttach()
-                        if (attached) {
-                            Log.i("AppShell", "2-stem 播放经 Domain attach")
-                        }
-                        if (!attached) {
-                            val files = listOf(done.vocalsFile, done.accompanimentFile)
-                            Log.w("AppShell", "2-stem Domain 无附件，兼容直接载入并同步")
-                            playerVm.loadMultiTrack(
-                                listOf(
-                                    Triple("vocals", stemLabel(appCtx, "vocals"), done.vocalsFile),
-                                    Triple("accompaniment", stemLabel(appCtx, "accompaniment"), done.accompanimentFile),
-                                ),
-                            )
-                            playerVm.play()
-                            separationDomain.onExternalPlaybackStemsLoaded(files)
-                        }
+                        // ★v0.4.21（静态分析结论）：**直接载入优先**。
+                        //   `tryAttach()` 在本项目的若干状态下会"返回 true 但 effect 不落地"
+                        //   （Domain attachment 已 Loaded / 播放器没收到 LoadStems），
+                        //   之前的写法只在 attached=false 时才直接载入 → 恰好卡死在静默态。
+                        //   loadMultiTrack 是幂等的，之后再同步 Domain attachment。
+                        val files = listOf(done.vocalsFile, done.accompanimentFile)
+                        Log.i("AppShell", "2-stem 直接载入 stems（不依赖 attach 的返回值）")
+                        playerVm.loadMultiTrack(
+                            listOf(
+                                Triple("vocals", stemLabel(appCtx, "vocals"), done.vocalsFile),
+                                Triple("accompaniment", stemLabel(appCtx, "accompaniment"), done.accompanimentFile),
+                            ),
+                        )
+                        playerVm.play()
+                        separationDomain.onExternalPlaybackStemsLoaded(files)
                         // ★#3：延迟 0.8s 再跳页——让用户看到“✅ 分离完成”，
                         //   而不是从 79% 直接消失（观感像“卡住后突然没了”）。
                         scope.launch {
@@ -502,13 +499,9 @@ fun AppShell(
                         val t = playerVm.state.value.fileName
                         scope.launch { snackbarHostState.showSnackbar(appCtx.getString(R.string.app_sep_done_track_changed, t)) }
                     } else {
-                        // 正常路径经 Domain；4 文件的 label/顺序由 Bridge 统一按文件名推导。
-                        val attached = separationDomain.tryAttach()
-                        if (attached) {
-                            Log.i("AppShell", "4-stem 播放经 Domain attach")
-                        }
+                        // ★v0.4.21：同 2-stem，直接载入优先（attach 的返回值不可信）。
+                        val attached = false
                         if (!attached) {
-                            Log.w("AppShell", "4-stem Domain 无附件，兼容直接载入并同步")
                             playerVm.loadMultiTrack(
                                 files.map { f ->
                                     val kind = f.nameWithoutExtension.lowercase()
