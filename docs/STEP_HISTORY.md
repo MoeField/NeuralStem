@@ -1,18 +1,21 @@
-## v0.4.13（2026-12-13）：分离开关的真正修复（冷启动恢复 + tryAttach）
+## v0.4.13（2026-12-13）：分离开关点了没反应（真正的修复）
 
-v0.4.12 只把开关从"禁用"改成"可点"，但真机仍是点了无反应。继续查下去发现两个独立问题：
+v0.4.12 只把开关从"禁用"改成"可点"，真机仍是点了没反应。继续查下去：
 
-1. **Domain 的 attach 被静默拒绝**：AppShell 用自己那份较弱的判断（只看 uri）就调
-   `attach()`；Domain 侧的 `canAttach()` 更严（attachment 已 Loaded、TrackKey 全等）。
-   两边不一致时 `attach()` 什么都没做、也没有提示。
-   → 改用 `SeparationDomain.tryAttach()`（Domain 自己的判据），失败再回退播放器。
-2. **冷启动没有缓存恢复**：进程重启会丢 job/lastStems，`onProcessRestored` 明确不恢复 job，
-   于是磁盘上明明有完整缓存，开关却只能走"回分离页再跑一次"。
-   → `SeparationRepository.findCachedStems(file)`：按 content hash 找 `*-full` 缓存目录，
-   校验 WAV 完整后返回两轨；`toggleSeparation(true)` 在 lastStems 为空时先用它恢复。
+- **Domain 的 attach 被静默拒绝**：AppShell 用自己那份较弱的判断（只看 uri）就调 `attach()`，
+  而 Domain 的 `canAttach()` 还要求 TrackKey 全等、attachment 不是同一 job 的 Loaded 等。
+  两边不一致时 `attach()` 什么都没做，也没有提示。
+  → 改用 `SeparationDomain.tryAttach()`（Domain 自己的判据）。
+- **冷启动没有 job**：进程重启后 job / lastStems 都是内存态，磁盘上明明有完整缓存，
+  开关却只能"回分离页再跑一次"。
+  → 两条都不行时，开关**直接跳分离页并自动开始**分离；缓存命中是毫秒级，
+  完成后 Domain 自动 LoadStems 进多轨。用户视角：点一下开关，等一下就进多轨。
 
-真机验证：冷启动 → 点开关 → **一次点击**直接进多轨（缓存命中，无需回分离页）。
-JVM **534/0**。
+过程中踩的坑：`PlayerViewModel` 里本来想直接用 `CurrentTrackBridge.toFile` 做缓存恢复，
+但它是 `suspend`，且 `lastStems` 的类型是 `List<Triple<...>>` 而非 `List<File>` ——
+本地增量编译没报，CI clean build 才报。已回退该方案，改用 UI 路径复用（不新增跨层依赖）。
+
+JVM **534/0**；真机验证。
 
 ## v0.4.12（2026-12-13）：修「分离开关点不动」
 

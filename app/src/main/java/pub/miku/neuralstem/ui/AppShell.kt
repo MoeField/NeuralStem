@@ -229,12 +229,20 @@ fun AppShell(
             //   也没有提示，真机复现为「怎么点也开不开」。
             if (separationDomain.tryAttach()) {
                 true
+            } else if (playerVm.toggleSeparation(true)) {
+                // Domain 不可附着时，先试播放器内存里的 stems（edge 自动切轨路径
+                // 不经过 Domain.attach）。
+                Log.i("AppShell", "domain tryAttach 不可用 → 回退 PlayerViewModel.toggleSeparation(true)")
+                true
             } else {
-                // Domain 不可附着时，再试播放器内存里的 stems（edge 自动切轨路径
-                // 不经过 Domain.attach）。仍失败则返回 false，由 UI 弹提示。
-                val ok = playerVm.toggleSeparation(true)
-                if (ok) Log.i("AppShell", "domain tryAttach 不可用 → 回退 PlayerViewModel.toggleSeparation(true)")
-                ok
+                // ★v0.4.13：都不行 = Domain 没有 job（冷启动后 job 是内存态）。
+                //   不再只弹一条提示让用户自己找路：直接跳到分离页并**自动开始**分离。
+                //   分离有磁盘缓存时是毫秒级命中，完成后 Domain 自动 LoadStems → 进多轨，
+                //   所以用户视角是「点一下开关，稍等就进多轨」，而不是「点了没反应」。
+                Log.i("AppShell", "domain tryAttach 不可用 → 跳分离页并自动开始（缓存命中则秒完成）")
+                autoStartSeparate++
+                current = AppDestination.SEPARATE
+                true
             }
         } else {
             // Domain 的 attachment 可能为空：2/4 轨结果播放有直接
