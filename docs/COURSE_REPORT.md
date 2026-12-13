@@ -8,7 +8,7 @@
 | Student ID | 72515069 |
 | Project | NeuralStem — an offline Android music player with on-device stem separation |
 | Repository | <https://github.com/MoeField/NeuralStem> |
-| Version covered | v0.4.12 (2026-12-13) |
+| Version covered | v0.4.13 (2026-12-13) |
 | Date | December 2026 |
 
 ---
@@ -257,7 +257,7 @@ Four principles shaped the implementation, and most of the architecture follows 
 | Concurrency | Kotlin Coroutines | 1.11.0 |
 | Background | `MediaSessionService` + `dataSync` foreground service | — |
 
-**Table 4.** Technology stack (versions at v0.4.12).
+**Table 4.** Technology stack (versions at v0.4.13).
 
 ---
 
@@ -597,7 +597,7 @@ progress bar remains available for that purpose. The ring is for orientation, th
 **Figure 4.** The player in multi-track mode with the coloured stem rings (left), the separation
 policy with tiers derived from the measured device speed, the settings root, and the light theme.
 The outer ticks in the first screenshot are separation progress. Screenshots taken on a BLUEFOX
-BF00A (Android 16) running v0.4.12.
+BF00A (Android 16) running v0.4.13.
 
 #### 5.5.3 Mixing stems
 
@@ -694,10 +694,10 @@ Three lifecycle paths matter:
   extras and the playlist store; debug-only automation intents are consumed once and guarded by
   `rememberSaveable` so a rotation cannot replay them.
 - **Process death.** The service restarts and the queue reloads from `playlists.json`. Cached stems
-  are re-attached automatically only while the media session survives; after a cold start the result
-  is one tap away — the separation switch offers a hint that jumps to the separation page, where the
-  cache makes the job complete in well under a second. If the cache was evicted, playback continues
-  unseparated and the UI says so.
+  are re-attached automatically only while the media session survives; after a cold start, one tap
+  on the separation switch jumps to the separation page and starts the job, which hits the cache and
+  attaches in about a second. If the cache was evicted, playback continues unseparated and the UI
+  says so.
 
 #### 5.7.2 Background execution and the media session
 
