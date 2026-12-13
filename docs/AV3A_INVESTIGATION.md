@@ -1,6 +1,6 @@
 # AV3A / Audio Vivid 调查记录
 
-> 调查日期：2026-11-18  
+> 调查日期：2026-11-18（支持边界与代码许可）；2026-12-13 补充核查专利池 / 商标 / 标准文本版权（第 9 节）。  
 > 范围：AV3A 格式定位、FFmpeg 上游/OpenHarmony/Media3 的支持状态、GitHub 上 `av3a` 仓库的实际内容、许可与对 NeuralStem 的建议。  
 > 结论只描述本次实际检查到的代码/文档；外部仓库后续可能变化。
 
@@ -193,7 +193,8 @@ AV3A compressed frame -> PCM
 | `Zencok/baka-av3a` | ✅ | GPL-3.0（模型另核） | 待审 | 可调查 |
 | `baiji6/MOLAN-AV3A` | ✅ | NOASSERTION | ❌/待审 | 参考实现 lineage |
 
-> 以上不是法律意见；标准实施可能涉及专利，模型/数据表也可能有单独许可。
+> 以上不是法律意见；标准实施可能涉及专利，模型/数据表也可能有单独许可。  
+> 本表只覆盖**代码许可**；专利池、商标与标准文本版权见第 9 节。
 
 ## 8. 对 NeuralStem 的决定
 
@@ -208,7 +209,74 @@ AV3A compressed frame -> PCM
   3. 再决定 Media3 extractor/FFmpeg demux 的集成方式；
   4. 不把“能 demux”误认为“能 decode”。
 
-## 9. 主要来源
+## 9. 专利 / 商标 / 标准文本版权补充核查（2026-12-13）
+
+第 1–8 节查的是**代码许可**；本节补查**专利池、商标、标准文本**三类约束。结论：三者都比第 7 节矩阵里写的更硬，进一步支持“不随 APK / F-Droid 分发解码器”的决定。
+
+### 9.1 AVS3-P3 必要专利池：已筹建，条款与费率未公开
+
+- 2023-02-01《关于AVS3-P3沉浸式音频标准的必要专利召集公告》：针对 T/AI 109.3-2023（2023-01-30 颁布），召集期至 2023-06-30。
+- 2024-01-11《关于AVS3音频标准必要专利的召集公告》：范围扩到 T/AI 109.3-2023 + T/AI 125-2023（VR 内容表达 音频）。
+- 专利池管理中心法人主体为**北京启智科技有限公司**；独立评估专家宋焰琴。
+- 许可原则：RAND、简易可行、有竞争力的费率。
+- **没有可用的费率**：AVS 专利池页面上的“1 元/设备、年度封顶、互联网软件解码器与内容免版税”只适用于 **AVS1/AVS+/AVS2** 池，同页写明 AVS3 许可条款 “not available now”。截至 2026-12 未见 AVS3 音频池的费率、必要专利清单或子许可协议公布。
+- 即：**AVS1/AVS2 时代“互联网软件解码器免版税”的惯例不能外推到 AV3A。**
+
+### 9.2 AVS 知识产权政策的四个关键条款
+
+| 条款 | 内容 | 对本项目的含义 |
+|---|---|---|
+| 第 4 条第 2 款 | “必要权利要求”**不包括**最终标准中引用或以参考方式包括的其他标准里的权利要求 | 池与会员承诺不覆盖规范性引用标准的专利 |
+| 第 12 条 (b)(iv) | 未参加专题组的会员可选 **无许可义务（NO LICENSE）** | 池外存在完全不给许可的权利人 |
+| 第 14 条 | 提案被采纳后：中国专利按 RAND-RF 或入池；**境外专利**可按 RAND-RF / RAND / 入池 | 境外分发可能需要付费 |
+| 第 17 条 | 承诺延伸至“所有实施符合部分的第三方”，但被许可人若**未实际承诺**按 RAND-RF/POOL/RAND 许可自己的必要权利要求，许可人无义务授权；许可条款可含**防御性中止** | 无 SEP 的开源项目能否满足互惠条件，条文未给安全港 |
+
+另有第 19 条（工作组须向已知第三方专利权人征集许可意向，取不到合理承诺应修改草案）与第 20 条（会员可独立对外许可），说明池外独立许可与残余第三方风险是被制度承认的。
+
+### 9.3 第三方专利：国标引用了 3GPP EVS
+
+GB/T 46271—2025（2025-08-29 发布，2026-03-01 实施）的引用标准包含 **ETSI TS 126 445 V18.1.0（3GPP EVS 详细算法描述）**、ITU-R BS.2094:2025、GY/T 404-2024、GB/T 44115.3-2025。结合 9.2 的第 4 条第 2 款，EVS 相关第三方专利**不在 AVS 池与会员承诺覆盖范围内**，需要单独 FTO。未读到国标正文，无法确认 EVS 是规范性还是资料性引用。
+
+### 9.4 商标：“Audio Vivid” 是已注册商标
+
+- 马德里国际注册号 1643646；加拿大注册号 TMA1281679（2025-01-07 核准，有效期至 2031-10-28），权利人 Huizhou Shunbu Technology Co., Ltd.。
+- 第 9 类商品含“可下载的用于组织、传输、接收、播放、存储和审阅音频文件的计算机软件”——**与播放器 App 直接重叠**。
+- UWA《Vivid 技术标准品牌露出规范（试行）》对**已应用标准的会员单位**规定了强制 logo 露出义务；非会员能否使用该品牌，规范未涵盖。
+- 未核实：中国境内注册人、与华为/UWA 的关系。
+- 建议：UI、README、商店文案不把 “Audio Vivid / 菁彩声” 当作功能名或宣传语，只在说明“某码流为 AVS3-P3”时按事实指称。
+
+### 9.5 参考代码与 UWA 文档
+
+- UWA 官方 FAQ：HDR Vivid 参考代码走 UWA Code Sharing Policy；**Audio Vivid 参考代码适用另一份不同的代码共享政策**，且下载技术资料**需要 UWA 会员账号**。
+- 公开可见的包：Audio Vivid Codec Reference Code v1.2（2025-02-13）、Speaker Renderer v1.2 等。
+- 第 10 节来源中的《Audio Vivid 代码和工具应用指南》（2026-05-28）写明：未经联盟书面允许，不得以任何形式转售、复制、修改、抄袭、传播全部或部分内容；免责说明明确“某些内容可能涉及专利，本文件的发布机构不承担识别这些专利的责任”。该指南本身含 FFmpeg 封装补丁与“封装+解码接口版本”。
+- 因此 `tools/fetch-avs3.sh` 须确保：不携带 UWA 账号凭据、不把参考代码包镜像进仓库或自建 F-Droid 源。
+
+### 9.6 标准文本版权
+
+- GB/T 46271—2025（380 页，中国标准出版社正版授权销售）、GB/T 44115.3-2025、GB/T 48348-2026、DY/T 16-2026、GY/T 363-2023：可在线阅读但不是自由许可，码流语法表/正文不得整段入库。
+- IEC 61937-17:2025、DVB BlueBook A001r22（2024-11）/ ETSI TS 101 154 V2.9.1：各自组织的版权与使用条款。
+
+### 9.7 可合法使用的测试素材（正面）
+
+DVB 发布的 AVS3-P3 验证码流与打包文件（立体声 / 5.1 / 7.1.4，TS、DASH、CMAF）由 EBU（视频）与华为（音频）按 **CC BY 4.0** 授权，可合法用于回归测试，不必依赖网易云样本。
+
+### 9.8 未核实事项
+
+- AVS3 音频专利池的必要专利清单、费率、子许可协议：官方渠道未公布。
+- “Audio Vivid” 中国境内注册人及与华为/UWA 的关系。
+- GB/T 46271—2025 对 EVS 是规范性还是资料性引用。
+- UWA Audio Vivid 代码共享政策全文（需会员登录下载）。
+- 针对 AVS3 音频的专利/商标诉讼：检索未命中（不等于不存在）。
+
+### 9.9 对 NeuralStem 的影响
+
+- 第 8 节“继续不随 APK / F-Droid 分发解码器”的决定不变，且理由更强：现在缺的不只是代码许可，还包括**没有公开条款的专利池**与**注册商标**。
+- 新增注意点：不把参考实现打进任何发布产物；不把 “Audio Vivid” 当作品牌使用；测试素材改用 DVB 的 CC BY 4.0 码流；未来若评估 MIT/GPL 的独立 decoder，模型/码表权重与专利需分开核对。
+
+> 本节是技术与授权事实核查，不构成法律意见。
+
+## 10. 主要来源
 
 - [GY/T 363-2023 标准页](https://std.samr.gov.cn/hb/search/stdHBDetailed?id=F51E928BFE570642E05397BE0A0A2D79)
 - [GB/T 46271—2025（`av3a` sample entry）](https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C68510AA44216CBD9AB36CB2E61B4170)
@@ -222,3 +290,12 @@ AV3A compressed frame -> PCM
 - [nilaoda/Blog discussion 81](https://github.com/nilaoda/Blog/discussions/81)
 - [rabbitknight/media av3a_1.4.1](https://github.com/rabbitknight/media/tree/av3a_1.4.1)
 - [官方 Media3](https://developer.android.com/media/media3)
+- [AVS3-P3 必要专利召集公告（2023-02-01）](http://www.avswg.org.cn/index/shows?catid=31&id=76)
+- [AVS3 音频标准必要专利召集公告（2024-01-11）](https://avs.org.cn/index/shows?catid=31&id=96)
+- [AVS Patent Pool](http://standard.avswg.org.cn/Licensing/PatentPool.html)
+- [AVS 知识产权政策](https://avs.org.cn/index/list?catid=45)
+- [UWA Technical Resources FAQ](https://theuwa.com/tech/faq_en.html)
+- [Vivid 技术标准品牌露出规范（试行）](https://www.theuwa.com/upload/ueditor/file/20230905/1693900534434737/a9e3090527c3ea8bee82501ed00e4456.pdf)
+- [Audio Vivid 商标（加拿大 CIPO 2165422）](https://ised-isde.canada.ca/cipo/trademark-search/2165422)
+- [DVB AVS3 audio test content（CC BY 4.0）](https://dvb.org/avs3-audio-test-content/)
+- [DVB：AVS3-P3 加入 DVB codec solutions](https://dvb.org/?p=28634/)
