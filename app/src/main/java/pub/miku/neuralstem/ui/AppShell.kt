@@ -463,7 +463,9 @@ fun AppShell(
         val spikeVm: pub.miku.neuralstem.spike.SpikeViewModel = viewModel()
         val playStems2: (pub.miku.neuralstem.spike.SpikeViewModel.State.Done) -> Unit = { done ->
                     // ★⑭b：若分离期间已切歌 → **不切多轨**，仅提示（防“播旧曲 stem、显新曲”错配）。
-                    if (!playerVm.separationMatchesCurrent()) {
+                    if (!playerVm.separationMatchesCurrent() &&
+                        !separationDomain.resultBelongsToCurrent()
+                    ) {
                         val t = playerVm.state.value.fileName
                         scope.launch { snackbarHostState.showSnackbar(appCtx.getString(R.string.app_sep_done_track_changed, t)) }
                     } else {
@@ -494,7 +496,9 @@ fun AppShell(
                     }
                 }
         val playStems4: (List<java.io.File>) -> Unit = { files ->
-                    if (!playerVm.separationMatchesCurrent()) {
+                    if (!playerVm.separationMatchesCurrent() &&
+                        !separationDomain.resultBelongsToCurrent()
+                    ) {
                         val t = playerVm.state.value.fileName
                         scope.launch { snackbarHostState.showSnackbar(appCtx.getString(R.string.app_sep_done_track_changed, t)) }
                     } else {

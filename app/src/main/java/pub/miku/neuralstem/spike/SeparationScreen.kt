@@ -617,6 +617,30 @@ fun SeparationScreen(
             )
         }
 
+        // ★v0.4.20：显式的「进入多轨播放」。
+        //   完成态（缓存命中或刚跑完）有时不会走自动切轨，开关也可能因状态分叉点不动；
+        //   这里给一条确定的路：直接复用 onPlayStems（内部会先 Domain attach，
+        //   失败则 loadMultiTrack + 同步会话状态）。隐藏条件：已有结果、当前不在多轨。
+        val cached = exportableFiles
+        if (!separationOn && cached != null && cached.size >= 2) {
+            androidx.compose.material3.Button(
+                onClick = {
+                    onPlayStems(
+                        SpikeViewModel.State.Done(
+                            vocalsFile = cached[0],
+                            accompanimentFile = cached[1],
+                            modelLoadMs = 0L,
+                            inferTimeMs = 0L,
+                            peakPssMb = 0f,
+                            audioDurationMs = 0L,
+                            fromCache = true,
+                        ),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("进入多轨播放") }
+        }
+
         // ---- 档位区（先抽为 tierSection，便于横屏放右栏）----
         // ★⑬：竖屏在此（档位跟分离开关之后）；横屏会挪到右栏。
         if (!isLandscape) tierSection()

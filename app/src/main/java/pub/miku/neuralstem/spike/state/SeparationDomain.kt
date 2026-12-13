@@ -151,6 +151,22 @@ class SeparationDomain private constructor(private val app: Application) {
         return true
     }
 
+    /**
+     * ★v0.4.20：完成结果是否属于当前曲（供播放侧在"自动切轨"前判定）。
+     *
+     * 旧判据 `PlayerViewModel.separationMatchesCurrent()` 依赖 UI 在**点分离时**记下的
+     * target uri；自动路径（开关 → 跳分离页 → autoStart）在进程重启后没有这份记录，
+     * 于是完成事件被当成"已切歌"丢弃 —— 真机表现就是"分离完成、开关还是原曲"。
+     * 这里改用 Domain 自己的 job + 同一套守卫（job 的 uri 为空也放行）。
+     */
+    fun resultBelongsToCurrent(): Boolean {
+        val s = controller.snapshot.value
+        val job = s.job ?: return false
+        if (job.files == null) return false
+        if (job.lifecycle is Lifecycle.Failed) return false
+        return SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)
+    }
+
     /** 返回 false = snapshot 里没有可 attach 的结果，宿主可走兼容旧路径。 */
     fun tryAttach(jobId: Long? = null): Boolean {
         if (!canAttach(jobId)) return false

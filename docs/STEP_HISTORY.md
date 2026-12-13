@@ -1,3 +1,21 @@
+## v0.4.20（2026-12-13）：静态分析后的修复（判定层）
+
+连续几版都在改"开关/attach"，但真机始终是"分离完成、开关原曲"。把状态链完整走了一遍：
+
+UI 开关 → AppShell → Domain.attach → LoadStems → PlayerViewModel.loadMultiTrack → session.syncMode
+                         ↘ 分离完成事件 → SpikeViewModel.pendingCompletion → SeparationScreen
+                           → AppShell.playStems2 → **separationMatchesCurrent()** ← 这里被丢弃
+
+`separationMatchesCurrent()` 比较的是"点击分离时记下的 target uri"；自动路径与进程重启后
+target 为空 → 判定失败 → 完成事件只弹"已切歌"，永远不进多轨。前几版改的都是它**后面**的
+环节，所以怎么看都"没修好"。
+
+修复：判定改为 `separationMatchesCurrent() || SeparationDomain.resultBelongsToCurrent()`，
+后者直接看 Domain 的 job（含 v0.4.15 的 key 规范化与 v0.4.17 的守卫）。另加显式的
+「进入多轨播放」按钮作为兜底。
+
+JVM **534/0**。
+
 ## v0.4.15（2026-12-13）：job 的 TrackKey 规范化（自动挂载失败的根因）
 
 v0.4.14 的整行点击生效了：点开关会跳分离页，分离也"完成"了 —— 但完成后开关仍是原曲。
