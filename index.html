@@ -36,6 +36,14 @@
     word-break: break-all; user-select: all;
   }
   .note { color: var(--muted); font-size: .95rem; }
+  .qr {
+    display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start;
+    margin: 1.25rem 0; padding: 1rem;
+    background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
+  }
+  .qr img { display: block; width: 180px; height: 180px; padding: 6px; background: #fff; border-radius: 4px; }
+  .qr figcaption { flex: 1 1 15rem; margin: 0; color: var(--muted); font-size: .95rem; }
+  .fp { display: block; margin-top: .35rem; color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85em; word-break: break-all; }
   hr { border: 0; border-top: 1px solid var(--line); margin: 2.75rem 0 2rem; }
   a { color: var(--accent); }
   footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
@@ -67,6 +75,15 @@
   </ol>
   <p class="note">仓库地址和签名固定，后续发版不需要重新添加。请不要在浏览器里直接打开仓库地址当作 APK 安装。</p>
 
+  <figure class="qr">
+    <a href="/fdroid/repo/index.png"><img src="/fdroid/repo/index.png" width="180" height="180" loading="lazy" alt="F-Droid 仓库地址二维码"></a>
+    <figcaption>
+      在电脑上打开本页时，用手机 F-Droid 扫这个二维码即可添加仓库；也可以直接打开
+      <a href="https://fdroid.link/#https://neuralstem.miku.pub/fdroid/repo?fingerprint=2C09F6B38361E6506EEAFEA494303E3AA4572ACD834C91C891EEA393FD2B12E8">这个带指纹的链接</a>。
+      <span class="fp">仓库签名指纹（SHA-256）：2C 09 F6 B3 83 61 E6 50 6E EA FE A4 94 30 3E 3A A4 57 2A CD 83 4C 91 C8 91 EE A3 93 FD 2B 12 E8</span>
+    </figcaption>
+  </figure>
+
   <h2>其他</h2>
   <ul>
     <li>源码与问题反馈：<a href="https://github.com/MoeField/NeuralStem">github.com/MoeField/NeuralStem</a></li>
@@ -95,6 +112,15 @@
       <li>Search for NeuralStem and install; updates follow Releases.</li>
     </ol>
     <p class="note">The repository URL and signing key are stable. Do not open the repository address in a browser expecting an APK.</p>
+
+    <figure class="qr">
+      <a href="/fdroid/repo/index.png"><img src="/fdroid/repo/index.png" width="180" height="180" loading="lazy" alt="QR code for the F-Droid repository address"></a>
+      <figcaption>
+        On a desktop, scan this QR code with F-Droid on your phone to add the repository, or open
+        <a href="https://fdroid.link/#https://neuralstem.miku.pub/fdroid/repo?fingerprint=2C09F6B38361E6506EEAFEA494303E3AA4572ACD834C91C891EEA393FD2B12E8">this link with the fingerprint</a>.
+        <span class="fp">Repository signing key fingerprint (SHA-256): 2C 09 F6 B3 83 61 E6 50 6E EA FE A4 94 30 3E 3A A4 57 2A CD 83 4C 91 C8 91 EE A3 93 FD 2B 12 E8</span>
+      </figcaption>
+    </figure>
 
     <h2>More</h2>
     <ul>
