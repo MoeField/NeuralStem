@@ -121,7 +121,7 @@ object SeparationReducer {
         // P2-9：FULL/手动 attach 必须完整。EDGE 边播的自动 attach 走
         // onCoverageUpdated(gateReady)，不受此限制（部分覆盖是边播特性）。
         if (!job.coverage.complete) return notify(s, SeparationMessages.INCOMPLETE)
-        if (s.currentTrackKey == null || s.currentTrackKey != job.trackKey) {
+        if (!SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)) {
             return notify(s, SeparationMessages.RESULT_OTHER_TRACK)
         }
         val files = job.files ?: return notify(s, SeparationMessages.NO_RESULT)
@@ -165,7 +165,7 @@ object SeparationReducer {
             return notify(s, SeparationMessages.NO_RESULT)
         }
         if (job.operation is Operation.LoadingStems) return notify(s, SeparationMessages.BUSY)
-        if (s.currentTrackKey == null || s.currentTrackKey != job.trackKey) {
+        if (!SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)) {
             return notify(s, SeparationMessages.RESULT_OTHER_TRACK)
         }
         if (job.coverage.frontGapFrames <= 0L) return notify(s, SeparationMessages.NO_RESULT)
@@ -204,7 +204,7 @@ object SeparationReducer {
         if (job.lifecycle !is Lifecycle.Finished) {
             return notify(s, SeparationMessages.EXPORT_MISSING)
         }
-        if (s.currentTrackKey == null || s.currentTrackKey != job.trackKey) {
+        if (!SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)) {
             return notify(s, SeparationMessages.RESULT_OTHER_TRACK)
         }
         if (!job.coverage.complete || job.files == null) {
@@ -277,7 +277,7 @@ object SeparationReducer {
             e.gateReady &&
             e.coverage.hasPreview &&
             nextJob.files != null &&
-            s.currentTrackKey == job.trackKey &&
+            SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey) &&
             s.autoAttachSuppressedFor != job.jobId &&
             s.autoAttachAttemptedFor != job.jobId
         ) {
@@ -326,7 +326,7 @@ object SeparationReducer {
         )
 
         if (job.kind == SeparationKind.EDGE &&
-            s.currentTrackKey == job.trackKey &&
+            SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey) &&
             s.autoAttachSuppressedFor != job.jobId &&
             s.autoAttachAttemptedFor != job.jobId
         ) {
@@ -336,7 +336,7 @@ object SeparationReducer {
                 autoAttachAttemptedFor = job.jobId,
             )
             effects += SeparationEffect.LoadStems(job.jobId, e.files)
-        } else if (job.kind != SeparationKind.EDGE && s.currentTrackKey == job.trackKey) {
+        } else if (job.kind != SeparationKind.EDGE && SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)) {
             effects += SeparationEffect.Notify(FINISHED_AVAILABLE)
         }
 
@@ -427,7 +427,7 @@ object SeparationReducer {
                 ),
             )
         }
-        if (s.currentTrackKey == null || s.currentTrackKey != job.trackKey) {
+        if (!SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)) {
             return ReduceResult(
                 s.copy(job = job.copy(operation = null)),
             )

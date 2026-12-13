@@ -142,7 +142,9 @@ class SeparationDomain private constructor(private val app: Application) {
         if (job.lifecycle is Lifecycle.Failed) return false
         if (job.operation is Operation.LoadingStems) return false
         if (jobId != null && jobId != job.jobId) return false
-        if (s.currentTrackKey == null || s.currentTrackKey != job.trackKey) return false
+        // ★v0.4.17：用与其它守卫一致的判据（job 的 uri 为空 = 旧/自动入口，放行）。
+        //   全等比较会在「start 时 currentTrackKey 还没到」的情况下永久为 false。
+        if (!SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey)) return false
         if (job.files == null) return false
         val loaded = s.attachment as? AttachmentState.Loaded
         if (loaded != null && loaded.jobId == job.jobId) return false
