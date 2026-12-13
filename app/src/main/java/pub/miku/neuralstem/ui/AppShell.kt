@@ -232,8 +232,17 @@ fun AppShell(
             // LoadStems 进多轨）。一步到位、状态可见，失败也有分离页自己的错误提示。
             if (playerVm.state.value.isMultiTrack) {
                 true
+            } else if (separationDomain.tryAttach()) {
+                // ★v0.4.16：完整分离**不会**自动挂载（reducer 只发 FINISHED_AVAILABLE 提示），
+                //   必须由开关显式 attach。v0.4.14 把这条路删掉后，开关变成了"只会跳分离页重跑"，
+                //   永远进不了多轨。现在 TrackKey 已规范化（v0.4.15），tryAttach 能真正成功。
+                Log.i("AppShell", "分离开关(on) → Domain attach")
+                true
+            } else if (playerVm.toggleSeparation(true)) {
+                Log.i("AppShell", "分离开关(on) → 播放器内存 stems")
+                true
             } else {
-                Log.i("AppShell", "分离开关(on) → 跳分离页并自动开始")
+                Log.i("AppShell", "分离开关(on) → 无结果，跳分离页并自动开始")
                 autoStartSeparate++
                 current = AppDestination.SEPARATE
                 true
