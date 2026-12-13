@@ -11,7 +11,7 @@ single submission. The table maps each requirement to the file that satisfies it
 |---|---|---|
 | Poster | ✔ A4, 300 dpi, print-ready, EN + 中文 | `NeuralStem-Poster.pdf`, `NeuralStem-Poster-zh.pdf` |
 | Social media posts | ✔ 3 posts (EN launch, 中文 小红书, EN engineering) | `NeuralStem-Social-Posts.md` |
-| Video | ✔ Recorded by the author (with narration, no subtitles) | `NeuralStem-Video.mp4` (upload alongside) + `NeuralStem-Video-Notes.md` (subtitle/notes) |
+| Video | ✔ 2:06, recorded on device, narration, no subtitles | `NeuralStem-Video.mp4` + `NeuralStem-Video-Notes.md` (subtitle/notes + chapters) |
 
 Because the brief says "Video / Social Media posts / Poster **etc.**", the poster plus the posts
 already satisfy it. A recorded video is still the strongest option if one is required.
