@@ -1972,6 +1972,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         //   那是静音门面，会触发 AudioSink 重配（坑 48），且混音器收不到。
         mixEnded = false
         mixEndedHandled = false
+        // ★v0.4.19：**必须**同步会话状态机。`isMultiTrack` 由 [withDerived] 从
+        //   `session.mode` 派生；只写 `_state` 而不改 session，下一次 pushDerived 就会把它
+        //   打回 false —— 真机表现：分离结果已在播、开关却显示"原曲"，而且怎么点都不亮。
+        session.syncMode(SessionMode.MultiTrack(stems.first().first, stems.map { it.first }))
         Log.i(TAG, "loadMultiTrack → Service: ${stems.size} stems")
         // ★一致性修复：多轨“已载入 = 有媒体”，否则 UI 会显示“尚未导入音频”而实际在响。
         //   fileName 若为空（如自动化直接载 stems）给一个回退名，避免标题空白。
@@ -1993,6 +1997,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun loadEdgeMultiTrack(startPositionMs: Long) {
         isMultiTrackLoaded = true
+        // 同上：流式多轨也必须同步会话状态机。
+        session.syncMode(SessionMode.MultiTrack("vocals", listOf("vocals", "accompaniment")))
         ensureOriginalWaveformForMultiTrack()
         // 同上：这里不能 pause 门面（异步命令可能晚到，把 Service 的 play 覆盖掉）。
         val items = JSONArray().apply {

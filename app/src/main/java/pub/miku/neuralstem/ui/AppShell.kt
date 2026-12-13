@@ -222,26 +222,6 @@ fun AppShell(
     // ★P1：分离开关改由 Domain attach/detach；Bridge 负责真正 load/exit。
     val domainToggleSeparation: (Boolean) -> Boolean = { on ->
         if (on) {
-            // ★DIAG(v0.4.18)：临时诊断，定位后删除。把 Domain 的关键状态显示出来。
-            runCatching {
-                val d = separationDomain.snapshot.value
-                val j = d.job
-                android.widget.Toast.makeText(
-                    appCtx,
-                    "job=${j?.jobId} term=${j?.isTerminal} files=${j?.files?.paths?.size} " +
-                        "jUri=${j?.trackKey?.uri?.takeLast(20)} cUri=${d.currentTrackKey?.uri?.takeLast(20)} " +
-                        "att=${d.attachment::class.simpleName} mt=${playerVm.state.value.isMultiTrack}",
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
-            }
-            // ★v0.4.14：开关不做"静默挂载"了。
-            //
-            // 之前先 tryAttach / toggleSeparation，成功就返回 true —— 但这两条路都可能
-            // "返回成功、状态却没变"（Domain 的 effect 没真正执行 / 播放器内存 stems 过期），
-            // 用户看到的就是"点了没反应、也没有提示"。多轮真机复现后放弃这种隐式分支。
-            //
-            // 现在的语义：**开 = 去分离页并开始分离**（有缓存则秒完成，完成后 Domain 自动
-            // LoadStems 进多轨）。一步到位、状态可见，失败也有分离页自己的错误提示。
             if (playerVm.state.value.isMultiTrack) {
                 true
             } else if (separationDomain.tryAttach()) {
