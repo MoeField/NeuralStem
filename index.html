@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuralStem · 离线分轨播放器</title>
+<meta name="description" content="NeuralStem：一个完全离线的 Android 音乐播放器，可在手机本地把人声与伴奏分离并分开混音。本域名是它的自建 F-Droid 源。">
+<link rel="icon" href="https://neuralstem.miku.pub/fdroid/repo/icons/icon.png">
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #1b1b1f; --muted: #5b5b66; --bg: #fbfbfd; --card: #ffffff; --line: #e3e3ea; --accent: #2f6fed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #ececf1; --muted: #a5a5b2; --bg: #141418; --card: #1c1c22; --line: #2c2c36; --accent: #7aa5ff; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2.5rem 1.25rem 4rem;
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+          "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
+  main { max-width: 44rem; margin: 0 auto; }
+  h1 { font-size: 1.75rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 2.25rem 0 .5rem; }
+  p { margin: .5rem 0; }
+  ul, ol { padding-left: 1.35rem; margin: .5rem 0; }
+  li { margin: .3rem 0; }
+  .tag { color: var(--muted); margin: 0 0 1.5rem; }
+  .lang { font-size: .9rem; color: var(--muted); margin: 0 0 1.5rem; }
+  .url {
+    display: block; padding: .7rem .9rem; margin: .75rem 0;
+    background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95em;
+    word-break: break-all; user-select: all;
+  }
+  .note { color: var(--muted); font-size: .95rem; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 2.75rem 0 2rem; }
+  a { color: var(--accent); }
+  footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+  footer p { margin: .25rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <p class="lang">中文 · <a href="#en">English</a></p>
+
+  <h1>NeuralStem</h1>
+  <p class="tag">把一首歌拆成人声和伴奏，然后分开调 —— 一个完全离线的 Android 音乐播放器。</p>
+
+  <h2>这是什么</h2>
+  <ul>
+    <li>在本机把人声 / 伴奏分开（也可分 4 轨：人声、鼓、贝斯、其他），每轨独立调音量、静音或独奏。</li>
+    <li>变速、变调、均衡器、波形跳转；分离结果可导出为 WAV。</li>
+    <li>分离与播放全部离线完成：无账号、无遥测、无广告。</li>
+    <li>首次使用需在 App 内下载一次模型（来源为 HuggingFace 或镜像）。</li>
+    <li>需要 Android 6.0 及以上；代码以 GPL-3.0-or-later 发布。</li>
+  </ul>
+
+  <h2>F-Droid 自建源</h2>
+  <span class="url">https://neuralstem.miku.pub/fdroid/repo/</span>
+  <ol>
+    <li>打开 F-Droid → 设置 → 仓库 → 添加仓库。</li>
+    <li>粘贴上面的地址并添加，然后刷新。</li>
+    <li>搜索 NeuralStem 并安装；之后随 Release 自动更新。</li>
+  </ol>
+  <p class="note">仓库地址和签名固定，后续发版不需要重新添加。请不要在浏览器里直接打开仓库地址当作 APK 安装。</p>
+
+  <h2>其他</h2>
+  <ul>
+    <li>源码与问题反馈：<a href="https://github.com/MoeField/NeuralStem">github.com/MoeField/NeuralStem</a></li>
+    <li>直接下载 APK：<a href="https://github.com/MoeField/NeuralStem/releases">Releases</a></li>
+    <li>已知限制：AVS3-P3 编码的曲目在发布版中无法播放；该项支持是实验性的，需自行编译解码器。详见 <a href="https://github.com/MoeField/NeuralStem/blob/main/docs/AV3A_INVESTIGATION.md">AV3A 调查记录</a>。</li>
+  </ul>
+
+  <hr>
+
+  <section id="en" lang="en">
+    <h2>English</h2>
+    <p class="tag">Split a song into vocals and accompaniment, then mix them separately — a fully offline Android music player.</p>
+    <ul>
+      <li>On-device separation into vocals / accompaniment (or 4 stems: vocals, drums, bass, other), with per-stem volume, mute and solo.</li>
+      <li>Speed, pitch, equalizer and waveform seek; separated stems can be exported as WAV.</li>
+      <li>Separation and playback run entirely on your phone: no account, no telemetry, no ads.</li>
+      <li>A one-time model download is required inside the app (from HuggingFace or a mirror).</li>
+      <li>Requires Android 6.0 or newer; the code is released under GPL-3.0-or-later.</li>
+    </ul>
+
+    <h2>Self-hosted F-Droid repository</h2>
+    <span class="url">https://neuralstem.miku.pub/fdroid/repo/</span>
+    <ol>
+      <li>In F-Droid: Settings → Repositories → add a repository.</li>
+      <li>Paste the address above, add it, then refresh.</li>
+      <li>Search for NeuralStem and install; updates follow Releases.</li>
+    </ol>
+    <p class="note">The repository URL and signing key are stable. Do not open the repository address in a browser expecting an APK.</p>
+
+    <h2>More</h2>
+    <ul>
+      <li>Source and issues: <a href="https://github.com/MoeField/NeuralStem">github.com/MoeField/NeuralStem</a></li>
+      <li>APK downloads: <a href="https://github.com/MoeField/NeuralStem/releases">Releases</a></li>
+      <li>Known limitation: AVS3-P3 tracks cannot be played in release builds; support is experimental and requires building the decoder yourself.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>本页是静态页面：无 JavaScript、无统计、无 Cookie。</p>
+    <p lang="en">This page is static: no JavaScript, no analytics, no cookies.</p>
+  </footer>
+</main>
+</body>
+</html>
