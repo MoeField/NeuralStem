@@ -42,18 +42,25 @@ object SeparationReducer {
         val cur = s.job
         if (cur == null || cur.isTerminal) {
             val id = s.nextJobId
-            val job = newJob(id, request)
+            // ★v0.4.15：把 job 的 TrackKey 规范成 currentTrackKey。
+            //   生产方（SpikeViewModel 的各入口）常传 `TrackKey(ownerUri ?: "", 0L)`；
+            //   ownerUri 缺失时就是空 uri，而 currentTrackKey 是 `TrackKey(uri, 0L)`。
+            //   两者 `!=` 会让 canAttach / onJobFinished 的自动 LoadStems 全部静默失败 ——
+            //   真机表现：分离完成、开关却始终是"原曲"，点也点不动。
+            val known = s.currentTrackKey
+            val effRequest = if (known != null) request.copy(trackKey = known) else request
+            val job = newJob(id, effRequest)
             var next = s.copy(
                 job = job,
-                currentTrackKey = s.currentTrackKey ?: request.trackKey,
+                currentTrackKey = s.currentTrackKey ?: effRequest.trackKey,
                 nextJobId = id + 1,
                 lastError = null,
                 autoAttachSuppressedFor = null,
                 autoAttachAttemptedFor = null,
             )
-            val effects = mutableListOf<SeparationEffect>(SeparationEffect.StartDecode(id, request))
+            val effects = mutableListOf<SeparationEffect>(SeparationEffect.StartDecode(id, effRequest))
             // 新任务针对另一首时，旧 attachment 必须立即解除；不能等 TrackChanged。
-            next = detachIfOtherTrack(next, request.trackKey, effects)
+            next = detachIfOtherTrack(next, effRequest.trackKey, effects)
             return ReduceResult(next, effects)
         }
 

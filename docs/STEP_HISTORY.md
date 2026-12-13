@@ -1,3 +1,17 @@
+## v0.4.15（2026-12-13）：job 的 TrackKey 规范化（自动挂载失败的根因）
+
+v0.4.14 的整行点击生效了：点开关会跳分离页，分离也"完成"了 —— 但完成后开关仍是原曲。
+说明 `onJobFinished` 的自动 `LoadStems` 没触发。根因是 **TrackKey 不相等**：
+
+- 生产方（`SpikeViewModel.startOption/startSeparature` 等）用 `TrackKey(ownerUri ?: "", 0L)`，
+  ownerUri 缺失时是**空 uri**；
+- `currentTrackKey` 是 `TrackKey(uri, 0L)`；
+- reducer 用 `s.currentTrackKey == job.trackKey`（data class 全等）判断"同一首" → 永远 false
+  → canAttach / 自动挂载全部静默失败。
+
+修复：`onStart` 里若 `currentTrackKey` 已知，就把请求/job 的 TrackKey 规范成它。
+JVM **534/0**（含 reducer 的"另一首"用例）。
+
 ## v0.4.14（2026-12-13）：开关交互改为整行点击 + 确定的动作
 
 真机再复现：点了开关既不改状态、也不弹提示、连日志都没有 —— 说明点击根本没进
