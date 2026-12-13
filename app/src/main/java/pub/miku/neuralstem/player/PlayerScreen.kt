@@ -564,9 +564,11 @@ private fun ControlsArea(
             Switch(
                 checked = state.isMultiTrack,
                 onCheckedChange = { onSeparationToggle(it) },
-                // ★2026-11-09：分离进行中、还没切多轨时禁用（就绪后自动切），
-                //   避免点了只得到「无分离结果」；已切多轨后仍可关。
-                enabled = !(state.separationEdge.edgePercent != null && !state.isMultiTrack),
+                // ★v0.4.12：**不再**按「edge 进度非空且未切多轨」禁用开关。
+                //   该判据在进程重启 / 边分离中断后会残留（进度值还在，任务已停），
+                //   开关被永久禁用且点了毫无反馈 —— 真机实报「怎么点也开不开」。
+                //   现在失败路径统一走 onHint（提示 + 去分离页），至少是可操作的。
+                enabled = true,
             )
         }
         // ★⑬：横屏不显“去「分离」页处理 →”（底栏已有“分离”tab）；竖屏保留。

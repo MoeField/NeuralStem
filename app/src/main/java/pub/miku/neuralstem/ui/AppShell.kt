@@ -232,7 +232,12 @@ fun AppShell(
                 separationDomain.attach()
                 true
             } else {
-                false
+                // ★v0.4.12：Domain 没有可附着的 job（进程重启后 job 是内存态）时，
+                //   先试播放器里仍在内存的 stems（edge 自动切轨路径不经过 Domain.attach）。
+                //   仍失败才返回 false，由调用方弹「无分离结果」提示。
+                val ok = playerVm.toggleSeparation(true)
+                if (ok) Log.i("AppShell", "domain attach 不可用 → 回退 PlayerViewModel.toggleSeparation(true)")
+                ok
             }
         } else {
             // Domain 的 attachment 可能为空：2/4 轨结果播放有直接

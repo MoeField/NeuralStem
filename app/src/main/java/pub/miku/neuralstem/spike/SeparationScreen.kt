@@ -610,10 +610,9 @@ fun SeparationScreen(
                     val ok = onToggleSeparation(on)
                     if (on && !ok) onHint(noSepHint, null, null)
                 },
-                // ★2026-11-09：分离进行中且尚未切多轨 → 先禁用开关。
-                //   此时开关点了只会弹「无分离结果」，而正确的预期是“就绪后自动切”。
-                //   已切多轨（separationOn）时仍允许关掉。
-                enabled = hasSong && (separationOn || !busy),
+                // ★v0.4.12：不再因 busy 禁用。busy 在任务中断/进程重启后可能残留，
+                //   开关会永久点不动；现在点失败只弹提示条（本页下方就是档位按钮）。
+                enabled = hasSong,
             )
         }
 
