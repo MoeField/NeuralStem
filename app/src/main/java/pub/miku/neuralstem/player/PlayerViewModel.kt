@@ -116,6 +116,23 @@ internal fun resolveTracksSnapshotAction(
     else -> TracksSnapshotAction.KEEP
 }
 
+/**
+ * 快照动作 → 要写进 [SessionStateMachine] 的会话模式。
+ *
+ * `null` = 不改。KEEP 是「这一帧 extras 里没有 tracks 键（快照缺失/过渡态）」，
+ * 必须保持现有模式——旧实现无条件把非 SET_MULTI 都写成 Single，
+ * 随后任何 `withDerived()` 都会把 UI 的 isMultiTrack 打回 false（开关显示原曲）。
+ */
+internal fun tracksSnapshotSessionMode(
+    action: TracksSnapshotAction,
+    tracks: List<PlayerViewModel.TrackUiState>,
+): SessionMode? = when (action) {
+    TracksSnapshotAction.SET_MULTI ->
+        SessionMode.MultiTrack("primary", tracks.map { it.id })
+    TracksSnapshotAction.CLEAR -> SessionMode.Single
+    TracksSnapshotAction.KEEP -> null
+}
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val separationDomain = SeparationDomain.get(app)
@@ -1791,11 +1808,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val tracks = parseTracksJson(json)
         val action = resolveTracksSnapshotAction(json, tracks)
         val inMt = action == TracksSnapshotAction.SET_MULTI
-        // ★状态机：把“真源”的多轨状态同步进来（不触发副作用）。
-        session.syncMode(
-            if (inMt) SessionMode.MultiTrack("primary", tracks.map { it.id })
-            else SessionMode.Single,
-        )
+        // ★状态机：只在快照**明确**说明多轨/退出时同步；KEEP（无该键）保持现状。
+        //   v0.4.22：旧写法把 KEEP 也写成 Single —— 随后 applyEqSnapshot 的
+        //   withDerived() 就把 state.isMultiTrack 打回 false（播放着 stems 开关却是原曲）。
+        tracksSnapshotSessionMode(action, tracks)?.let(session::syncMode)
         if (action == TracksSnapshotAction.SET_MULTI) {
             // ★B1：VM/Activity 重建 → 直接从快照恢复“已在多轨”的本地态，
             //   否则 separationOn/lastStems=false，开关显示“原曲”、关不掉。

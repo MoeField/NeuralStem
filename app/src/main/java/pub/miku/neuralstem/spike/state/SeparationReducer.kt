@@ -278,6 +278,9 @@ object SeparationReducer {
             e.coverage.hasPreview &&
             nextJob.files != null &&
             SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey) &&
+            // ★v0.4.22：AppShell 的 edge 路径可能已直接 loadMultiTrack 并回报
+            //   PlaybackStemsLoaded；已 attach 同一个 job 就不能再 emit LoadStems。
+            (s.attachment as? AttachmentState.Loaded)?.jobId != job.jobId &&
             s.autoAttachSuppressedFor != job.jobId &&
             s.autoAttachAttemptedFor != job.jobId
         ) {
@@ -327,6 +330,7 @@ object SeparationReducer {
 
         if (job.kind == SeparationKind.EDGE &&
             SeparationGuards.jobMatchesCurrent(s.currentTrackKey, job.trackKey) &&
+            (s.attachment as? AttachmentState.Loaded)?.jobId != job.jobId &&
             s.autoAttachSuppressedFor != job.jobId &&
             s.autoAttachAttemptedFor != job.jobId
         ) {
@@ -591,7 +595,13 @@ object SeparationReducer {
 
             ServiceKind.SEPARATION -> {
                 val job = s.job ?: return ReduceResult(s)
-                if (job.isTerminal) return ReduceResult(s)
+                // v0.4.22：取消中的 Stopping 由 JobStopped／cancel watchdog 收尾。
+                // 正常 stopSelf 时 Service.onDestroy 的 ServiceLost 可能先于 repo 的
+                // Cancelled 到达；旧实现会把它标成 "分离服务丢失" 的 Failed，
+                // 随后真正的 JobStopped 反被忽略（用户关开关就弹错误）。
+                if (job.isTerminal || job.lifecycle is Lifecycle.Stopping) {
+                    return ReduceResult(s)
+                }
                 val failed = job.copy(
                     lifecycle = Lifecycle.Failed("分离服务丢失"),
                     operation = null,

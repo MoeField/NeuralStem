@@ -169,6 +169,46 @@ class SeparationReducerTest {
     }
 
     @Test
+    fun edge_skips_auto_load_when_playback_already_attached_this_job() {
+        // v0.4.22：AppShell 的 edge effect 已经直接 loadMultiTrack 并回报
+        // PlaybackStemsLoaded；后续 tick 的 gateReady CoverageUpdated 不得再 load。
+        val s = runningEdge()
+        val attached = reduce(
+            s,
+            SeparationEvent.External.PlaybackStemsLoaded(trackA, 1L, vocalsAndAccomp),
+        ).snapshot
+        assertEquals(1L, (attached.attachment as AttachmentState.Loaded).jobId)
+        val coverage = s.job!!.coverage.copy(
+            watermarkFrame = 900L,
+            coveredRanges = listOf(100L..899L),
+        )
+        val r = reduce(
+            attached,
+            SeparationEvent.Domain.CoverageUpdated(1L, coverage, gateReady = true),
+        )
+        assertTrue(r.effects.none { it is SeparationEffect.LoadStems })
+    }
+
+    @Test
+    fun edge_finish_skips_auto_load_when_playback_already_attached_this_job() {
+        val s = runningEdge()
+        val attached = reduce(
+            s,
+            SeparationEvent.External.PlaybackStemsLoaded(trackA, 1L, vocalsAndAccomp),
+        ).snapshot
+        val r = reduce(
+            attached,
+            SeparationEvent.Domain.JobFinished(
+                jobId = 1L,
+                files = vocalsAndAccomp,
+                coverage = s.job!!.coverage.copy(complete = true, watermarkFrame = 1_000L),
+                complete = true,
+            ),
+        )
+        assertTrue(r.effects.none { it is SeparationEffect.LoadStems })
+    }
+
+    @Test
     fun user_detach_suppresses_auto_attach_for_that_job() {
         val s = runningEdge()
         val attached = reduce(
@@ -733,6 +773,17 @@ class SeparationReducerTest {
         val s = runningFull()
         val r = reduce(s, SeparationEvent.External.ServiceLost(ServiceKind.SEPARATION))
         assertTrue(r.snapshot.job!!.lifecycle is Lifecycle.Failed)
+    }
+
+    @Test
+    fun separationServiceLost_while_stopping_is_ignored() {
+        // v0.4.22：停止中的 job 由 JobStopped / cancel watchdog 收尾；
+        // 正常 stopSelf 早到的 ServiceLost 不能把它标成「分离服务丢失」。
+        val stopping = reduce(runningEdge(), SeparationEvent.User.Cancel()).snapshot
+        assertTrue(stopping.job!!.lifecycle is Lifecycle.Stopping)
+        val r = reduce(stopping, SeparationEvent.External.ServiceLost(ServiceKind.SEPARATION))
+        assertEquals(stopping, r.snapshot)
+        assertTrue(r.effects.isEmpty())
     }
 
     @Test

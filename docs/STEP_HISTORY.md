@@ -1,3 +1,31 @@
+## v0.4.22（2026-12-20）：状态同步修复（静态分析 + 真机复现）
+
+用 `-PtestHooks=true -PdebugReleaseSigning=true` 的 debug 包（可覆盖安装 release、数据保留）
+在 BF00A / Android 16 上复现并修复：
+
+- **缺失的 tracks 快照把 mode 写成 Single**：`applyTracksSnapshot()` 对 KEEP（json==null）也
+  `syncMode(Single)`，随后 `applyEqSnapshot → withDerived` 把 `state.isMultiTrack` 打回 false
+  （多轨还在响，开关显示原曲）。现在只有 SET_MULTI / CLEAR 才改写 mode
+  （抽出 `tracksSnapshotSessionMode()` + JVM 测试）。
+- **退出多轨后 extras 残留旧 tracksJson**：`SnapshotPublisher` 只在 `d != null` 时 put、从不
+  remove；Activity 重建后的新 VM 收到一次后续推送（如切 EQ）就把旧多轨当当前态。现在
+  `d == null` 时清掉 tracks/original/speed/mix 的**全部**键（200ms tick 的 else 也清）。
+- **EDGE 自动切轨两个 owner**：Domain 的 `CoverageUpdated/JobFinished → LoadStems` 与 AppShell
+  的旧 edge effect 同时触发（真机日志两次 loadMultiTrack 相隔 230ms）。现在 AppShell 挂载后
+  回报 `PlaybackStemsLoaded`，reducer 发现同 job 已 attach 不再发 LoadStems。
+  同时修了 State/Gate 两条 StateFlow 的撕裂缝：新会话 state=Preparing 时旧 gate=Finished 还在
+  组合里 → 立刻误切多轨；ready 现在还要求 state 处于产出态。
+- **关开关取消 EDGE 却被误报「分离服务丢失」**：AppShell 的 off 直接 repo.cancel 绕过 Domain；
+  Service.onDestroy 的 ServiceLost 又先于 repo 的 Cancelled 到达 → job 被标 Failed。现在
+  AppShell 先 `separationDomain.cancel(edgeJob)` 再 detach；Service 正常 stop（stopped=true）
+  不再报 ServiceLost；reducer 对 Stopping 的 ServiceLost 忽略（交给 JobStopped / watchdog）。
+- **Activity 重建后旧 Finished gate 又把用户切回已关闭的多轨**：`switchedSessionKey` 是
+  Activity 本地的，不查 Domain 的 `autoAttachSuppressedFor`。新增
+  `SeparationGuards.edgeAutoAttachSuppressed()` 并在 AppShell 自动切轨前检查。
+
+真机复测：EDGE 自动切只 load 一次；关开关后 idle 无错误提示；clear-task 重建后保持原曲；
+退出后重建 + eq 不再变出假多轨。JVM **540/0**（+6）。
+
 ## v0.4.20（2026-12-13）：静态分析后的修复（判定层）
 
 连续几版都在改"开关/attach"，但真机始终是"分离完成、开关原曲"。把状态链完整走了一遍：

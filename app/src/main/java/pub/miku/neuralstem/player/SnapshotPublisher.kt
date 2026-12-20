@@ -58,6 +58,12 @@ internal class SnapshotPublisher(
             extras.putString(MultiTrackSession.KEY_ORIGINAL_TITLE, d.originalTitle ?: "")
             extras.putFloat(MultiTrackSession.KEY_SPEED, d.speed)
             extras.putFloat(MultiTrackSession.KEY_PITCH_RATE, d.pitchRate)
+        } else {
+            // ★v0.4.22：非多轨时必须**显式删除**上次多轨的键。
+            //   旧实现只复制旧 Bundle 不写 —— 退出多轨后 sessionExtras 里仍留着
+            //   旧 tracksJson / originalUri / mix 进度；新 VM（Activity 重建）下一次
+            //   任意 extras 推送就会把旧多轨当当前态（isMultiTrack=true、假多轨波形）。
+            clearMultiSnapshotKeys(extras)
         }
         extras.putString(MultiTrackSession.KEY_EQ_JSON, eqJson())
         s.setSessionExtras(extras)
@@ -76,6 +82,18 @@ internal class SnapshotPublisher(
                 b.putBoolean(MultiTrackSession.KEY_MIX_ENDED, d.mixEnded)
                 s?.setSessionExtras(b)
                 onTick()
+            } else {
+                // 最后一次 tick 与 exit 的 pushNow 竞态时，也不能留下旧 mix 快照。
+                val cur = s?.sessionExtras
+                if (cur != null && (
+                        cur.containsKey(MultiTrackSession.KEY_TRACKS_JSON) ||
+                            cur.containsKey(MultiTrackSession.KEY_MIX_POS_MS)
+                        )
+                ) {
+                    val b = Bundle(cur)
+                    clearMultiSnapshotKeys(b)
+                    s?.setSessionExtras(b)
+                }
             }
             handler.postDelayed(this, PROGRESS_MS)
         }
@@ -92,6 +110,19 @@ internal class SnapshotPublisher(
 
     companion object {
         private const val PROGRESS_MS = 200L
+
+        /** 一次多轨会话写进 sessionExtras 的全部键；退出时必须一起删。 */
+        private fun clearMultiSnapshotKeys(extras: Bundle) {
+            extras.remove(MultiTrackSession.KEY_TRACKS_JSON)
+            extras.remove(MultiTrackSession.KEY_ORIGINAL_URI)
+            extras.remove(MultiTrackSession.KEY_ORIGINAL_TITLE)
+            extras.remove(MultiTrackSession.KEY_SPEED)
+            extras.remove(MultiTrackSession.KEY_PITCH_RATE)
+            extras.remove(MultiTrackSession.KEY_MIX_POS_MS)
+            extras.remove(MultiTrackSession.KEY_MIX_DUR_MS)
+            extras.remove(MultiTrackSession.KEY_MIX_PLAYING)
+            extras.remove(MultiTrackSession.KEY_MIX_ENDED)
+        }
 
         /** 轨道快照 JSON（纯函数，便于 JVM 测试）。 */
         internal fun buildTracksJson(

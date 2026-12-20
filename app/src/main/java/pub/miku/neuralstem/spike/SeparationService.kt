@@ -190,10 +190,15 @@ class SeparationService : Service() {
     }
 
     override fun onDestroy() {
-        // Service 非正常销毁时让 Domain 知道；正常终态时 reducer 会 no-op。
-        runCatching {
-            pub.miku.neuralstem.spike.state.SeparationDomain.peek()
-                ?.onSeparationServiceLost()
+        // ★v0.4.22：正常终态走 stopSelfCleanly()（先把 stopped=true）→ 不要再报
+        //   ServiceLost。该回调可能先于 repo 的 Cancelled 到达 Domain：job 还是
+        //   Running 而不是 Stopping，会被标成「分离服务丢失」的 Failed。
+        //   只有**非正常销毁**（stopped=false）才告诉 Domain。
+        if (!stopped) {
+            runCatching {
+                pub.miku.neuralstem.spike.state.SeparationDomain.peek()
+                    ?.onSeparationServiceLost()
+            }
         }
         terminalStopRetry?.cancel()
         scope.cancel()

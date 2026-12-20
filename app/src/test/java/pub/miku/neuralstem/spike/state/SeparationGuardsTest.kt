@@ -135,4 +135,31 @@ class SeparationGuardsTest {
         assertFalse(SeparationGuards.edgeSourceMatches("/b", "/a"))
         assertTrue(SeparationGuards.edgeSourceMatches("/a", null))
     }
+
+    @Test
+    fun edge_auto_attach_suppressed_only_for_the_suppressed_edge_job() {
+        val job = JobState(
+            jobId = 1L,
+            trackKey = trackA,
+            kind = SeparationKind.EDGE,
+            lifecycle = Lifecycle.Finished,
+            files = StemFiles(listOf("/cache/v.wav", "/cache/a.wav")),
+            coverage = Coverage(totalFrames = 100L, complete = true),
+        )
+        val base = SeparationSnapshot(currentTrackKey = trackA, job = job)
+
+        assertFalse(SeparationGuards.edgeAutoAttachSuppressed(base))
+        assertTrue(
+            SeparationGuards.edgeAutoAttachSuppressed(base.copy(autoAttachSuppressedFor = 1L)),
+        )
+        assertFalse(
+            SeparationGuards.edgeAutoAttachSuppressed(base.copy(autoAttachSuppressedFor = 2L)),
+        )
+        assertFalse(
+            SeparationGuards.edgeAutoAttachSuppressed(
+                base.copy(job = job.copy(kind = SeparationKind.FULL_2), autoAttachSuppressedFor = 1L),
+            ),
+        )
+        assertFalse(SeparationGuards.edgeAutoAttachSuppressed(SeparationSnapshot()))
+    }
 }

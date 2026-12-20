@@ -70,4 +70,18 @@ object SeparationGuards {
         if (activeSourcePath == null || edgeSourceUri == null) return true
         return activeSourcePath == edgeSourceUri
     }
+
+    /**
+     * 用户是否已通过关开关显式跳过了当前 EDGE job 的自动挂载。
+     *
+     * 宿主（AppShell 的旧 edge effect）必须也尊重这个决定：它是 Activity 本地的
+     * `switchedSessionKey`，进程没有死、只是 Activity 重建时该值会归零；而
+     * `EdgeSeparationSession.gate` 还是 Finished。若不查 Domain 的 suppression，
+     * 重建后会凭旧 gate 又把用户切回已关闭的多轨。
+     */
+    fun edgeAutoAttachSuppressed(snapshot: SeparationSnapshot): Boolean {
+        val job = snapshot.job ?: return false
+        return job.kind == SeparationKind.EDGE &&
+            snapshot.autoAttachSuppressedFor == job.jobId
+    }
 }

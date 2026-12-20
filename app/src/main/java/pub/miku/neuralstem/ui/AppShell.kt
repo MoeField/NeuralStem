@@ -67,6 +67,9 @@ import pub.miku.neuralstem.spike.EdgeSeparationSession
 import pub.miku.neuralstem.spike.SeparationRepository
 import java.io.File
 import pub.miku.neuralstem.spike.state.SeparationDomain
+import pub.miku.neuralstem.spike.state.AttachmentState
+import pub.miku.neuralstem.spike.state.SeparationGuards
+import pub.miku.neuralstem.spike.state.SeparationKind
 import pub.miku.neuralstem.spike.state.TrackKey
 import pub.miku.neuralstem.spike.SeparationScreen
 import pub.miku.neuralstem.spike.Spleeter4Dsp
@@ -243,6 +246,16 @@ fun AppShell(
             // Domain 的 attachment 可能为空：2/4 轨结果播放有直接
             // PlayerViewModel.loadMultiTrack 的路径，没有经过 Domain.attach。
             // 这时 separationDomain.detach() 是 no-op，旧实现会让开关停在“开”。
+            // ★v0.4.22：关闭开关 = 取消正在进行的 EDGE 任务。以前这里只调
+            //   playerVm.toggleSeparation(false)，它绕过 Domain 直接 repo.cancel()；
+            //   Domain job 停在 Running→收到 Cancelled 时又不是 Stopping 而被忽略 →
+            //   最后被 ServiceLost 误标成「分离服务丢失」。现在先经 Domain 取消。
+            val edgeJob = separationDomain.snapshot.value.job
+                ?.takeIf { it.kind == SeparationKind.EDGE && !it.isTerminal }
+            if (edgeJob != null) {
+                Log.i("AppShell", "分离开关(off) → Domain 取消进行中的 EDGE job ${edgeJob.jobId}")
+                separationDomain.cancel(edgeJob.jobId)
+            }
             separationDomain.detach()
             if (playerVm.state.value.isMultiTrack) {
                 Log.i("AppShell", "domain detach 无播放器 attachment，兜底退出多轨")
@@ -301,8 +314,17 @@ fun AppShell(
         // ★切轨条件 = **闸门**（不是分离进度）：
         //   Playable = 水位线已领先 startFrame 至少 LEAD_FRAMES→ 现在切过去能连续出声；
         //   Finished = 分离已跑完，整曲都有数据 → 自然也可切。
-        val ready = gate is EdgeSeparationSession.Gate.Playable ||
-            gate is EdgeSeparationSession.Gate.Finished
+        // ★v0.4.22：State 与 Gate 是两条独立 StateFlow，Compose 收集时可能「撕裂」：
+        //   旧会话的 gate=Finished 还在组合里、新的 edge 已把 state 设为 Preparing。
+        //   只凭 gate 会立刻把刚开始的分离当已完成 → 重复 loadMultiTrack。
+        //   gate ready 必须同时配着同一会话已经产出的 state。
+        val stateReady = st is EdgeSeparationSession.State.FirstSegmentReady ||
+            st is EdgeSeparationSession.State.Running ||
+            st is EdgeSeparationSession.State.Done
+        val ready = stateReady && (
+            gate is EdgeSeparationSession.Gate.Playable ||
+                gate is EdgeSeparationSession.Gate.Finished
+            )
 
         // ★2026-10-20 切歌保护：会话必须属于**当前曲**。
         //
@@ -353,6 +375,25 @@ fun AppShell(
         //   这里只有在同一个 sessionKey 已切过时才跳过（由 edgeSwitched 判）。
 
         if (ready && !edgeSwitched) {
+            // ★v0.4.22：用户已关过这个 job（Domain 的 suppression）→ 别凭旧的
+            //   EdgeSeparationSession.gate=Finished 在 Activity/VM 重建后又自动切回来。
+            //   switchedSessionKey 是 rememberSaveable/Activity 本地，重建后会归零。
+            if (SeparationGuards.edgeAutoAttachSuppressed(separationDomain.snapshot.value)) {
+                switchedSessionKey = sessionKey
+                Log.i("AppShell", "edge gate=$gate 已就绪，但用户关闭过本 job → 不自动切轨")
+                return@LaunchedEffect
+            }
+            // ★v0.4.22：Domain 的 CoverageUpdated→LoadStems 可能已经先一步挂载
+            //   （同一 gate 有两条 effect 路径）。若已 attach 当前 job，不要再 load 一次。
+            val domSnap = separationDomain.snapshot.value
+            val domAttached = (domSnap.attachment as? AttachmentState.Loaded)
+                ?.jobId == domSnap.job?.jobId
+            if (domAttached) {
+                switchedSessionKey = sessionKey
+                Log.i("AppShell", "edge gate=$gate → Domain 已 attach，跳过重复 loadMultiTrack")
+                scope.launch { snackbarHostState.showSnackbar(edgeSwitchedMsg) }
+                return@LaunchedEffect
+            }
             switchedSessionKey = sessionKey
             val sr = edgeSession.sampleRate.coerceAtLeast(1)
             val startMs = edgeSession.startFrame.toLong() * 1000L / sr
@@ -395,6 +436,10 @@ fun AppShell(
                     startPositionMs = posMs,
                 )
                 playerVm.play()
+                // 让 Domain.attachment 知道「播放器已经真的载入了」，否则：
+                //   - 下一次 gateReady 的 CoverageUpdated 会再发一次 LoadStems（重复 load）；
+                //   - 用户关开关时 onDetach 拿不到 Loaded → 不会记 suppression。
+                separationDomain.onExternalPlaybackStemsLoaded(listOf(vf, af))
             } else {
                 // 回退路径（旧 ring buffer 模式）：保持原有行为。
                 Log.i("AppShell", "edge gate=${edgeGate} → 流式(ring buffer) @${posMs}ms")
