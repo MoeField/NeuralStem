@@ -6,8 +6,14 @@
 - `loadMultiTrack` 在 `sendMtCommand` 之前先 `session.syncMode(MultiTrack)`（保留原
   “标志必须先设”的时序）；`loadEdgeMultiTrack` / `applyTracksSnapshot` / `bareExitMultiTrack` /
   `clearCurrent` / `doLoad` 不再各自写布尔；`withDerived` 的入参也删掉手写 `isMultiTrack`。
-- JVM **540/0**；真机（BF00A，debug+testHooks）：开开关 → EDGE gate=Playable →
-  一次 loadMultiTrack → mt=true；中途关开关 → Domain 取消 → idle / 原曲。
+- **复测补缺陷（真机复现）**：`clearCurrent()` 期间只调 `repo.cancel()`、绕过 Domain →
+  repo 的 Cancelled 到达时 job 仍 Running，旧 reducer 的 JobStopped 只接受 Stopping →
+  被忽略，分离页永远「分离中 0%」。v0.4.22 把 ServiceLost 误报堵掉后这个口子显现了。
+  修：`clearCurrent()` 先 `separationDomain.cancel()`；reducer 对非终态的 JobStopped
+  也接受（reducer 只是反映 repo 已停的事实）；新增 `jobStopped_from_external_cancel_clears_running_job`。
+- JVM **541/0**；真机（BF00A，debug+testHooks）：开开关 → EDGE gate=Playable →
+  一次 loadMultiTrack → mt=true；中途关开关 → Domain 取消 → idle / 原曲；
+  EDGE 运行中 `clear` → SepUI idle（修复前永远 busy）；`next` 切歌正常回单轨。
 
 ## v0.4.22（2026-12-20）：状态同步修复（静态分析 + 真机复现）
 

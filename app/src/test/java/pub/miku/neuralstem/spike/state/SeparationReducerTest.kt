@@ -477,6 +477,16 @@ class SeparationReducerTest {
         assertEquals(s, r.snapshot)
     }
 
+    @Test
+    fun jobStopped_from_external_cancel_clears_running_job() {
+        // v0.4.23 真机复现：clearCurrent() 只 repo.cancel()（绕过 Domain.cancel），
+        // Cancelled 时 job 还是 Running → 旧 reducer 忽略 JobStopped → UI 永远「分离中 0%」。
+        val s = runningEdge()
+        val r = reduce(s, SeparationEvent.Domain.JobStopped(1L))
+        assertNull(r.snapshot.job)
+        assertTrue(r.effects.any { it == SeparationEffect.StopForeground(1L) })
+    }
+
     // ---------------- 换曲/播放结束 ----------------
 
     @Test
