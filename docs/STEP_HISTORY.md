@@ -1,3 +1,17 @@
+## v0.4.24（进行中，2026-12-22）：状态统一重构（Phase 0–1.5）
+
+- 从 v0.4.23 main 新建 `refactor/state-unification`，重新落下
+  `isMultiTrackLoaded` 收归（上一版 hotfix 没含它）：`private val … get() = session.isMultiTrack`；
+  删掉所有手写布尔赋值；`loadMultiTrack` 在 `sendMtCommand` 前先 `session.syncMode(MultiTrack)`；
+  `withDerived` 里不再手写 `isMultiTrack`。
+- **D-3 收口**：`PlayerViewModel` 不再引用 `SeparationRepository`。
+  `toggleSeparation(false)` 不再自己 `repo.cancel()`（EDGE 的取消由 AppShell 的开关 off →
+  `separationDomain.cancel()` 负责）；`clearCurrent` 同样删掉 repo.cancel，留 Domain.cancel + edgeSession.abort。
+  新增 `SeparationStateOwnershipTest` 源码门禁：VM 里出现 `SeparationRepository` 即失败。
+- JVM **542/0**（+1 ownership gate）。真机 BF00A（debug+testHooks）：开开关→EDGE→多轨正常；
+  OFF→`分离开关(off) → Domain 取消进行中的 EDGE job` → idle / Single；EDGE 中 `clear` →
+  `hasMedia=false, mode=Single`，无「分离中」残留。
+
 ## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
 
 真机复测 v0.4.22 时发现（EDGE 运行中执行 `clear`）：v0.4.22 把正常 ServiceLost 误报堵掉后，

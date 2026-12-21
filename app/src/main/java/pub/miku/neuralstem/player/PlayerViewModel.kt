@@ -42,7 +42,6 @@ import pub.miku.neuralstem.settings.SettingsRepository
 import pub.miku.neuralstem.spike.EdgeSeparationSession
 import pub.miku.neuralstem.spike.state.SeparationDomain
 import pub.miku.neuralstem.spike.state.SeparationEdgeUi
-import pub.miku.neuralstem.spike.SeparationRepository
 
 /**
  * Task 1 基础播放器(guide F0.1–F0.4, N3)。
@@ -104,8 +103,8 @@ internal enum class TracksSnapshotAction { SET_MULTI, CLEAR, KEEP }
  *   （`pushNow()` 只在 `snapshot() != null` 时写 tracksJson，而 `snapshot()` 在
  *   `!coordinator.active || current == null` 时返回 null）→ 保持现有多轨态。
  *
- * 注意：**退出多轨并不依赖 CLEAR**——`exitMultiTrack()` / `doLoad()` 会在 VM 本地
- * 直接清 `isMultiTrackLoaded`/`state.isMultiTrack`；CLEAR 只是兜底。
+ * 注意：**退出多轨并不依赖 CLEAR**——`exitMultiTrack()` / `doLoad()` 会把
+ * `session.mode` 同步回 Single（`isMultiTrack` 由它派生）；CLEAR 只是兜底。
  */
 internal fun resolveTracksSnapshotAction(
     json: String?,
@@ -482,8 +481,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** 原曲（供“关开关”时重载）。 */
     private var originalUri: Uri? = null
     private var originalName: String = ""
-    /** 是否已把分离结果载入为多轨。 */
-    private var isMultiTrackLoaded = false
+    /**
+     * v0.4.23：不再维护平行的多轨布尔 —— 唯一真源是 [SessionStateMachine.mode]。
+     * 旧字段与 session.mode 是两份手工同步的镜像，漏同步就出现「在播多轨、开关原曲」
+     * 或「不在多轨却走混音命令」。现在所有读点都从 session 派生。
+     */
+    private val isMultiTrackLoaded: Boolean get() = session.isMultiTrack
 
     /**
      * ★R-b：**记住最近一次分离结果**（上次 loadMultiTrack 的 stems）。
@@ -1426,7 +1429,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // ★U3：记住原曲（供分离开关“回原曲”）；载入原曲 = 关分离。
         originalUri = uri
         originalName = displayName
-        isMultiTrackLoaded = false
         clearMixMirror()
         // ★R-b：仅“换新曲”时作废分离结果；“回原曲”保留（否则开关关→开就丢结果）。
         if (resetStems) {
@@ -1437,7 +1439,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = withDerived(
             _state.value.copy(
                 fileName = displayName, hasMedia = true, playWhenReady = true,
-                isMultiTrack = false, currentUri = uri.toString(),
+                currentUri = uri.toString(),
             ),
         )
         // ★2026-11-06：把 UI 当前的变速变调重新下发给单轨播放器。
@@ -1815,7 +1817,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (action == TracksSnapshotAction.SET_MULTI) {
             // ★B1：VM/Activity 重建 → 直接从快照恢复“已在多轨”的本地态，
             //   否则 separationOn/lastStems=false，开关显示“原曲”、关不掉。
-            isMultiTrackLoaded = true
             val stems = tracks.mapNotNull { t ->
                 val u = t.uri ?: return@mapNotNull null
                 if (!u.startsWith("file://")) return@mapNotNull null
@@ -1828,7 +1829,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value.copy(
                     tracks = tracks,
                     isReady = _state.value.isReady || inMt,
-                    isMultiTrack = true,
                 ),
             )
         } else if (action == TracksSnapshotAction.CLEAR) {
@@ -1839,11 +1839,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             //   边播分离刚调 CMD_LOAD_STREAM、`coordinator.active` 尚未置位，
             //   Service 的 snapshot() 返回 null。若此时也清，会把刚置位的
             //   isMultiTrack 打回 false，而之后没有新快照 → 开关一直显示“原曲”。
-            isMultiTrackLoaded = false
             _state.value = withDerived(
                 _state.value.copy(
                     tracks = emptyList(),
-                    isMultiTrack = false,
                 ),
             )
         } else {
@@ -1952,11 +1950,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // ★P2 修复：多轨时转盘外环应显示**原曲波形**（外环=装饰化进度条）。
         //   Service 会给主轨(=session player) setMediaItem → onMediaItemTransition 触发，
         //   默认会把波形重提取为**主轨(vocals)的波形**。故：
-        //   ① 置 isMultiTrackLoaded=true —— **必须在 sendMtCommand 之前**！
+        //   ① 先把 session.mode 置为多轨（唯一真源）—— **必须在 sendMtCommand 之前**！
         //      controller 已连接时命令会立即执行，setMediaItem→onMediaItemTransition
         //      可能同步发生；若标志晚设，skip 就会落空（真机实测踩过）。
         //   ② ensureOriginalWaveformForMultiTrack()：原曲波形缺失时从 originalUri 补提取。
-        isMultiTrackLoaded = true
+        session.syncMode(SessionMode.MultiTrack(stems.first().first, stems.map { it.first }))
         ensureOriginalWaveformForMultiTrack()
         // ★F5.1：为各 stem 提取波形（转盘外环叠加显示）
         extractStemWaveforms(stems)
@@ -1988,17 +1986,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         //   那是静音门面，会触发 AudioSink 重配（坑 48），且混音器收不到。
         mixEnded = false
         mixEndedHandled = false
-        // ★v0.4.19：**必须**同步会话状态机。`isMultiTrack` 由 [withDerived] 从
-        //   `session.mode` 派生；只写 `_state` 而不改 session，下一次 pushDerived 就会把它
-        //   打回 false —— 真机表现：分离结果已在播、开关却显示"原曲"，而且怎么点都不亮。
-        session.syncMode(SessionMode.MultiTrack(stems.first().first, stems.map { it.first }))
         Log.i(TAG, "loadMultiTrack → Service: ${stems.size} stems")
         // ★一致性修复：多轨“已载入 = 有媒体”，否则 UI 会显示“尚未导入音频”而实际在响。
         //   fileName 若为空（如自动化直接载 stems）给一个回退名，避免标题空白。
-        _state.value = _state.value.copy(
-            isMultiTrack = true,
-            hasMedia = true,
-            fileName = _state.value.fileName.ifBlank { "分离结果" },
+        _state.value = withDerived(
+            _state.value.copy(
+                hasMedia = true,
+                fileName = _state.value.fileName.ifBlank { "分离结果" },
+            ),
         )
         dumpState("loadMT(${stems.size}) 发出")
     }
@@ -2012,7 +2007,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      * @param startPositionMs 切轨后应继续的位置（ms）
      */
     fun loadEdgeMultiTrack(startPositionMs: Long) {
-        isMultiTrackLoaded = true
         // 同上：流式多轨也必须同步会话状态机。
         session.syncMode(SessionMode.MultiTrack("vocals", listOf("vocals", "accompaniment")))
         ensureOriginalWaveformForMultiTrack()
@@ -2039,11 +2033,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         dumpState("loadEdgeMT(seek=${startPositionMs})")
         // playWhenReady=true：多轨下 onPlayWhenReadyChanged 不更新 UI（由主轨驱动），
         // 故这里显式置位，避免按钮停在“播放”。
-        _state.value = _state.value.copy(
-            isMultiTrack = true,
-            hasMedia = true,
-            playWhenReady = true,
-            fileName = _state.value.fileName.ifBlank { "分离结果" },
+        _state.value = withDerived(
+            _state.value.copy(
+                hasMedia = true,
+                playWhenReady = true,
+                fileName = _state.value.fileName.ifBlank { "分离结果" },
+            ),
         )
         updatePlaying(true, PlayingSource.EXPLICIT)
     }
@@ -2157,7 +2152,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             // ★★ 2026-11-01：必须校验文件**还在磁盘上**。
             //
             // ## 为何不能只信 lastStems 非空（用户实报）
-            // `lastStems` 是**内存里的 File 引用**，而 `SeparationRepository.clearCache()`
+            // `lastStems` 是**内存里的 File 引用**，而分离缓存的清理
             // 只删磁盘目录、**不通知 VM** → 清完缓存后 lastStems 仍非空：
             //   开关放行 → loadMultiTrack → 文件不存在 → 无声音，
             //   但 UI 已经显示「分离 · 多轨」—— 看着就是“清了缓存开关还能开”。
@@ -2188,14 +2183,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             // 回原曲：退出多轨 → 重载原曲（单曲）；**保留 lastStems**
             //
-            // ★闸门（2026-10-20）：关开关 = “我不玩了” → **停掉 edge 分离任务**。
-            //   不停会在后台白算到曲尾（耗电/发热），且下次开开关时
-            //   lastStems 会指回那个“半满”的 stem 文件 → 又碰到静音问题。
-            //   仅当处于 edge 会话时才取消（普通预分离不受影响）。
-            if (edgeSession.gate.value !is EdgeSeparationSession.Gate.Idle) {
-                Log.i(TAG, "toggleSeparation(false): 取消 edge 任务 (gate=${edgeSession.gate.value})")
-                SeparationRepository.get(getApplication()).cancel()
-            }
+            // ★v0.4.24：EDGE 任务的取消只由 Domain 负责——AppShell 的开关 off 会先
+            //   separationDomain.cancel() 再 detach。这里不再直接 repo.cancel()
+            //   （那会绕过 Domain 的单写者，J1）。VM 不再引用分离仓库。
             // ★G-3fix（用户实报）：必须捕获多轨时的当前位置再重载原曲，否则从头开播。
             //   捕获 + 重载已收敛到 [exitMultiTrack]（「退出多轨」按钮/命令共用同一语义）。
             Log.i(TAG, "toggleSeparation(false): 回原曲")
@@ -2277,7 +2267,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun bareExitMultiTrack() {
         sendMtCommand(MultiTrackSession.CMD_EXIT)
-        isMultiTrackLoaded = false
         clearMixMirror()
         // ★闸门：退出多轨/回原曲 → 播放侧不再受闸门管（原曲是文件，不是 stem）。
         gatePausedPlayer = false
@@ -2295,7 +2284,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.copy(
                 tracks = emptyList(),
                 stemWaveforms = emptyList(),
-                isMultiTrack = false,
                 durationMs = mediaController?.duration?.coerceAtLeast(0L) ?: 0L,
             ),
         )
@@ -2311,7 +2299,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // 若在多轨，先退回单轨（关跟随轨）
         if (_state.value.isMultiTrack) {
             sendMtCommand(MultiTrackSession.CMD_EXIT)
-            isMultiTrackLoaded = false
             clearMixMirror()
         }
         // ★3b：状态机同步回单轨（clearCurrent 后必为单轨）。
@@ -2334,7 +2321,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // v0.4.23：先经 Domain 的 cancel 转移（Stopping → JobStopped）。只调 repo.cancel()
         //   的话 Domain job 会停在 Running —— 清空后分离页一直显示「分离中 0%」。
         separationDomain.cancel()
-        runCatching { SeparationRepository.get(getApplication()).cancel() }
         runCatching { edgeSession.abort() }
         cancelStemWaveforms()
         _stemWaveforms.value = emptyList()
@@ -2348,7 +2334,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = 0L,
                 tracks = emptyList(),
                 stemWaveforms = emptyList(),
-                isMultiTrack = false,
                 currentUri = null,
                 waveform = null,
                 cover = null,
