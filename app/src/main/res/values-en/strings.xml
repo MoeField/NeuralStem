@@ -323,6 +323,7 @@
     <string name="sep_err_start_failed">Could not start: %1$s</string>
     <string name="sep_err_player_not_ready">Player is not ready</string>
     <string name="sep_err_stem_missing">Stem files are missing</string>
+    <string name="sep_partial_stems_missing">%1$d stem file(s) are missing — not entering multi-track. Please separate again.</string>
     <string name="sep_err_load_failed">Load failed</string>
     <string name="sep_err_track_changed">The track changed; please retry</string>
     <string name="sep_err_export_on_page">Export is handled on the Separate page</string>

@@ -330,6 +330,7 @@
     <string name="sep_err_start_failed">启动失败：%1$s</string>
     <string name="sep_err_player_not_ready">播放器未就绪</string>
     <string name="sep_err_stem_missing">stem 文件缺失</string>
+    <string name="sep_partial_stems_missing">部分分轨文件缺失（缺 %1$d 个），已取消进入多轨，请重新分离</string>
     <string name="sep_err_load_failed">载入失败</string>
     <string name="sep_err_track_changed">当前曲已切换，请重试</string>
     <string name="sep_err_export_on_page">导出由分离页处理</string>

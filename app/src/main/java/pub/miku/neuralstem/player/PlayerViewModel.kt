@@ -1930,12 +1930,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (alive.size != stems.size) {
             Log.w(
                 TAG,
-                "loadMultiTrack: ${stems.size - alive.size}/${stems.size} 个 stem 文件不存在 → 丢弃",
+                "loadMultiTrack: ${stems.size - alive.size}/${stems.size} 个 stem 文件不存在 → 拒绝（不完整分轨不能进多轨）",
             )
-        }
-        if (alive.isEmpty()) {
             lastStems = null
-            Log.w(TAG, "loadMultiTrack: 无可用 stem，放弃进入多轨")
+            // ★v0.4.24 / D-2：以前这里只清 lastStems 却继续用残缺的 alive 载入，
+            //   下一次 loadMultiTrack 又把 lastStems 写回残缺集合 → 缺轨混音、无提示。
+            //   现在整组拒绝 + 明确提示；用户再开开关时按“无结果”重新分离。
+            _userMessage.value = getApplication<Application>().getString(
+                pub.miku.neuralstem.R.string.sep_partial_stems_missing,
+                stems.size - alive.size,
+            )
             return
         }
         // ★G-3fix：优先带位置的多轨载入（edge 完成后切文件播放入口）；
@@ -2168,8 +2172,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         "（缓存被清理？）→ 作废分离结果",
                 )
                 lastStems = null
-                }
-            if (alive.isEmpty()) return false
+                _userMessage.value = getApplication<Application>().getString(
+                    pub.miku.neuralstem.R.string.sep_partial_stems_missing,
+                    stems.size - alive.size,
+                )
+                return false
+            }
 
             // ★R-b：已有结果 → 直接恢复多轨（不必重跑分离）
             //
@@ -2177,7 +2185,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             //   MediaItem（mp3 → vocals stem）→ 从 0 开始 → 进度条跳回 0。
             val resumeMs = currentMixPositionMs()
             Log.i(TAG, "toggleSeparation(true): 用 lastStems(${alive.size}) 恢复多轨 @${resumeMs}ms")
-            loadMultiTrack(alive, startPositionMs = resumeMs)
+            loadMultiTrack(stems, startPositionMs = resumeMs)
             mediaController?.play()
             return true
         } else {

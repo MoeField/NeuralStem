@@ -8,9 +8,15 @@
   `toggleSeparation(false)` 不再自己 `repo.cancel()`（EDGE 的取消由 AppShell 的开关 off →
   `separationDomain.cancel()` 负责）；`clearCurrent` 同样删掉 repo.cancel，留 Domain.cancel + edgeSession.abort。
   新增 `SeparationStateOwnershipTest` 源码门禁：VM 里出现 `SeparationRepository` 即失败。
+- **D-2**：`loadMultiTrack` 遇到 `alive.size != stems.size` 时**整组拒绝**：清 `lastStems`、
+  发 `_userMessage`（「部分分轨文件缺失（缺 N 个）…请重新分离」）、直接 return，不再换用
+  残缺的 alive 集合；`toggleSeparation(true)` 同样 return false（随后 AppShell 按“无结果”
+  自动跳分离页重开 EDGE）。新增 `sep_partial_stems_missing`（zh/en）。
 - JVM **542/0**（+1 ownership gate）。真机 BF00A（debug+testHooks）：开开关→EDGE→多轨正常；
   OFF→`分离开关(off) → Domain 取消进行中的 EDGE job` → idle / Single；EDGE 中 `clear` →
-  `hasMedia=false, mode=Single`，无「分离中」残留。
+  `hasMedia=false, mode=Single`，无「分离中」残留；删掉 1/2 个 stem 后开开关 → 日志
+  `toggleSeparation(true): 1/2 个 stem 已不存在 → 作废`，1s 内 `loadMultiTrack` 计数 0，
+  随后 autoStart 重新分离并由 gate=Playable 正常载入完整结果。
 
 ## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
 
