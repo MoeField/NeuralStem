@@ -1,3 +1,14 @@
+## v0.4.23（进行中，2026-12-21）：多轨布尔收归状态机（第一步）
+
+- **删掉平行的 `PlayerViewModel.isMultiTrackLoaded` 可变字段**：改为 getter →
+  `session.isMultiTrack`（`SessionStateMachine.mode` 唯一真源）。旧字段 + session.mode
+  两份手工同步是「在播多轨、开关原曲」「不在多轨却走混音命令」的来源。
+- `loadMultiTrack` 在 `sendMtCommand` 之前先 `session.syncMode(MultiTrack)`（保留原
+  “标志必须先设”的时序）；`loadEdgeMultiTrack` / `applyTracksSnapshot` / `bareExitMultiTrack` /
+  `clearCurrent` / `doLoad` 不再各自写布尔；`withDerived` 的入参也删掉手写 `isMultiTrack`。
+- JVM **540/0**；真机（BF00A，debug+testHooks）：开开关 → EDGE gate=Playable →
+  一次 loadMultiTrack → mt=true；中途关开关 → Domain 取消 → idle / 原曲。
+
 ## v0.4.22（2026-12-20）：状态同步修复（静态分析 + 真机复现）
 
 用 `-PtestHooks=true -PdebugReleaseSigning=true` 的 debug 包（可覆盖安装 release、数据保留）
