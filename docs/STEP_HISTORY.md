@@ -1,3 +1,17 @@
+## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
+
+真机复测 v0.4.22 时发现（EDGE 运行中执行 `clear`）：v0.4.22 把正常 ServiceLost 误报堵掉后，
+`clearCurrent()` 仍然只调 `repo.cancel()`、绕过 Domain → repo 的 Cancelled 到达时 job 仍 Running，
+reducer 的 JobStopped 只接受 Stopping → 被忽略 → 分离页永远「分离中 0%」。
+（v0.4.21 会误报「分离服务丢失」硬转 Failed，同样是错的。）
+
+修：`clearCurrent()` 先 `separationDomain.cancel()`；`onJobStopped` 接受任意非终态 job
+（repo 已经停的事实）；新增 `jobStopped_from_external_cancel_clears_running_job` 单测。
+**不含** `refactor/session-state-single-source` 分支上的 `isMultiTrackLoaded` 收归重构，
+那部分留待后续版本。
+
+JVM **541/0**；真机 BF00A：EDGE 中 `clear` 后 SepUI idle busy=false；切歌正常回 Single。
+
 ## v0.4.22（2026-12-20）：状态同步修复（静态分析 + 真机复现）
 
 用 `-PtestHooks=true -PdebugReleaseSigning=true` 的 debug 包（可覆盖安装 release、数据保留）

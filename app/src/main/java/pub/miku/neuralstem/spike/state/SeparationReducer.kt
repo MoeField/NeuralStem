@@ -374,9 +374,11 @@ object SeparationReducer {
         e: SeparationEvent.Domain.JobStopped,
     ): ReduceResult {
         val job = s.job ?: return ReduceResult(s)
-        if (job.jobId != e.jobId || job.lifecycle !is Lifecycle.Stopping) {
-            return ReduceResult(s)
-        }
+        if (job.jobId != e.jobId || job.isTerminal) return ReduceResult(s)
+        // ★v0.4.23：repo 的 Cancelled 也可能在 job 仍 Preparing/Running 时到达
+        //   （clearCurrent、测试命令等绕过 Domain.cancel 的取消）。repo 仍是“已停”
+        //   的事实来源；以前只接受 Stopping 会把 job 永远挂在 Running（UI 一直“分离中”）。
+        //   有 Cancelling.pendingStart 时照旧由下面逻辑接管；无 pending 就清空 job。
         val pending = (job.operation as? Operation.Cancelling)?.pendingStart
         if (pending == null) {
             return ReduceResult(

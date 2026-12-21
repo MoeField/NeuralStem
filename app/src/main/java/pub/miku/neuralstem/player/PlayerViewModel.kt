@@ -2331,6 +2331,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // ★B3：清空当前曲/歌单 → 旧 edge 会话必须停，分离目标也要清；
         //   否则 AppShell 仍可能把旧会话当“属于当前曲”自动切回多轨。
         separationTargetUri = null
+        // v0.4.23：先经 Domain 的 cancel 转移（Stopping → JobStopped）。只调 repo.cancel()
+        //   的话 Domain job 会停在 Running —— 清空后分离页一直显示「分离中 0%」。
+        separationDomain.cancel()
         runCatching { SeparationRepository.get(getApplication()).cancel() }
         runCatching { edgeSession.abort() }
         cancelStemWaveforms()
