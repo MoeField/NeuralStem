@@ -495,6 +495,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var lastStems: List<Triple<String, String, File>>? = null
 
+    /** v0.4.24 / D-1：lastStems 的磁盘索引；冷启动 / 进程被杀后仍可找回已有结果。 */
+    private val stemIndex = StemResultIndex(getApplication<Application>())
+
     /**
      * 对外暴露的 player(单轨)。连接完成前为 null。
      * 类型为 [Player] —— [MediaController] 与 ExoPlayer 均实现它,
@@ -1933,6 +1936,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 "loadMultiTrack: ${stems.size - alive.size}/${stems.size} 个 stem 文件不存在 → 拒绝（不完整分轨不能进多轨）",
             )
             lastStems = null
+            stemIndex.forget(_state.value.currentUri)
             // ★v0.4.24 / D-2：以前这里只清 lastStems 却继续用残缺的 alive 载入，
             //   下一次 loadMultiTrack 又把 lastStems 写回残缺集合 → 缺轨混音、无提示。
             //   现在整组拒绝 + 明确提示；用户再开开关时按“无结果”重新分离。
@@ -1951,6 +1955,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         // ★R-b：记住本次 stems（供分离开关“关→再开”恢复）；并标记可用。
         lastStems = alive
+        // D-1：落一条“本曲上一条成功载入的 stems”索引（冷启动开关恢复用）。
+        _state.value.currentUri?.let { stemIndex.remember(it, alive) }
         // ★P2 修复：多轨时转盘外环应显示**原曲波形**（外环=装饰化进度条）。
         //   Service 会给主轨(=session player) setMediaItem → onMediaItemTransition 触发，
         //   默认会把波形重提取为**主轨(vocals)的波形**。故：
@@ -2113,6 +2119,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun invalidateStemCacheReferences() {
         if (isMultiTrackLoaded) return
         lastStems = null
+        stemIndex.forget(_state.value.currentUri)
         cancelStemWaveforms()
         _stemWaveforms.value = emptyList()
         _state.value = _state.value.copy(stemWaveforms = emptyList())
@@ -2148,7 +2155,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleSeparation(on: Boolean): Boolean {
         dumpState("toggleSep($on) 入口")
         if (on) {
-            val stems = lastStems
+            var stems = lastStems
+            if (stems.isNullOrEmpty()) {
+                // D-1：内存里没有（冷启动 / 进程被杀）→ 查磁盘索引，lookup 会校验文件仍在。
+                stems = stemIndex.lookup(_state.value.currentUri)
+                if (stems != null) {
+                    lastStems = stems
+                    Log.i(TAG, "toggleSeparation(true): 磁盘索引恢复 ${stems.size} stems")
+                }
+            }
             if (stems.isNullOrEmpty()) {
                 Log.i(TAG, "toggleSeparation(true): 无分离结果 → 需先分离")
                 return false
@@ -2172,6 +2187,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         "（缓存被清理？）→ 作废分离结果",
                 )
                 lastStems = null
+                stemIndex.forget(_state.value.currentUri)
                 _userMessage.value = getApplication<Application>().getString(
                     pub.miku.neuralstem.R.string.sep_partial_stems_missing,
                     stems.size - alive.size,

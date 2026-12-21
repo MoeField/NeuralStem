@@ -12,11 +12,15 @@
   发 `_userMessage`（「部分分轨文件缺失（缺 N 个）…请重新分离」）、直接 return，不再换用
   残缺的 alive 集合；`toggleSeparation(true)` 同样 return false（随后 AppShell 按“无结果”
   自动跳分离页重开 EDGE）。新增 `sep_partial_stems_missing`（zh/en）。
-- JVM **542/0**（+1 ownership gate）。真机 BF00A（debug+testHooks）：开开关→EDGE→多轨正常；
-  OFF→`分离开关(off) → Domain 取消进行中的 EDGE job` → idle / Single；EDGE 中 `clear` →
-  `hasMedia=false, mode=Single`，无「分离中」残留；删掉 1/2 个 stem 后开开关 → 日志
-  `toggleSeparation(true): 1/2 个 stem 已不存在 → 作废`，1s 内 `loadMultiTrack` 计数 0，
-  随后 autoStart 重新分离并由 gate=Playable 正常载入完整结果。
+- **D-1**：新增 `StemResultIndex`（SharedPreferences per track uri → JSON [{id,label,path}]）：
+  `loadMultiTrack` 成功后 `remember(uri)`；`toggleSeparation(true)` 在 `lastStems` 为空时
+  `lookup(uri)`，内部用 `StemAvailability.allAlive` 校验文件仍在（失效即删索引）。
+  `invalidateStemCacheReferences` 与 D-2 的 partial 分支会 forget。新增 `StemResultIndexCodecTest`
+  （2 条）。
+- JVM **544/0**。真机 BF00A（debug+testHooks）：建立索引 → force-stop 重启 → 点开关日志
+  `toggleSeparation(true): 磁盘索引恢复 2 stems` → 仅 1 次 loadMultiTrack → `mode=MultiTrack`；
+  **无 startEngine**。删掉索引里的一个 stem 再重启点开关 → `StemIndex: lookup: stale … removed`
+  → `无分离结果 → 需先分离` → autoStart EDGE。
 
 ## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
 
