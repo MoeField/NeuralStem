@@ -1,6 +1,6 @@
 # 审计整改状态与计划
 
-> 基线：**v0.4.17 (417)**（最新 tag），以 `git log` 为准。  
+> 基线：**v0.4.24 (424)**（最新 tag），以 `git log` 为准。
 > 本文是**整改看板**；不变量见 [ARCHITECTURE.md](ARCHITECTURE.md)，发布历史见 [STEP_HISTORY.md](STEP_HISTORY.md)，
 > 结构重构计划见 [V0.3.0_PLAN.md](V0.3.0_PLAN.md)。
 
@@ -9,8 +9,8 @@
 - **v0.2.60 REVIEW 的全部发现已闭环**：2 条 P1（P1-A 缓存命中导出、P1-B tracks 竞态）+ 20 条 P2，
   其中 P2-16 复核后**有意保留**（NCM 构建需要 READ），P2-12 为注释明示的固有限制。
 - **NEED-CONFIRM 5 项全部有结论**：1/2 关闭、3 发现并修复（SeparationService 常驻前台）、4 确认、5 真机验证。
-- 普通 JVM **529/0**；`lintVitalRelease`、`with_ncm` 编译、APK 无 AVS3 断言均在 CI。
-- 当前稳定基线 **v0.4.3**；下一阶段继续结构拆分（见 [V0.3.1_PLAN.md](V0.3.1_PLAN.md)）与波形流式优化。
+- 普通 JVM 最新 **554/0**（v0.4.24 时 552）；`lintVitalRelease`、`with_ncm` 编译、APK 无 AVS3 断言均在 CI。
+- 当前稳定基线 **v0.4.24**（状态统一 Phase 0–4 已收口）；v0.4.25 做静态 review B1（D-4 write=0、D-5 开关暂停态、D-6 volatile、D-7 pending 校验、D-8 文档）。
 
 ### 验证等级
 

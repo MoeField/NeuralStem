@@ -1,6 +1,6 @@
 # 控件 —— 状态依赖 —— 状态影响 对照表
 
-> 生成：2026-11-25，基于当前 `main`（v0.2.60）真实代码逐文件提取。
+> 首次生成：2026-11-25（v0.2.60）；**2026-12-22 按 v0.4.24 更新**了多轨阶段/分离开关/单真源条目。
 > 目的：给接手/改 UI 的人一张“点这个会改什么、它什么时候能点”的完整地图。
 > 表内 `_state` / `vm.xxx()` 默认指各功能对应的 ViewModel；`Service` 指 `PlaybackService`。
 > 文中所有「依赖」与「影响」均来自代码，未臆造；个别待核处以“待核”标注。
@@ -23,7 +23,7 @@
 | 快退 10s | Button | 目标= `positionMs-10000`（≥0） | `vm.seekTo(...)` → 改 `_anchor`/`_progress.positionMs` + `p.seekTo` + gate |
 | 快进 10s | Button | 目标= `positionMs+10000` | 同上 `vm.seekTo` |
 | 循环模式切换 | Button | 图标/文案= `repeatMode.glyph/labelRes` | `vm.cycleRepeatMode` → `setRepeatMode` → 持久化 + `mediaController.repeatMode` + 改 `_state.repeatMode` |
-| 分离开关（多轨） | Switch | checked=`isMultiTrack`；enabled= 分离进行中且未切多轨时禁用 | `onToggleSeparation` → `vm.toggleSeparation`：开→校验 `lastStems`→`loadMultiTrack`；关→取消 edge + `exitMultiTrack`；无结果时返回 false → 提示条 |
+| 分离开关（多轨） | Switch（整行可点） | checked=`state.isMultiTrack`（=`session.mode` 派生）；Switch enabled=true | `onToggleSeparationHost` → AppShell `domainToggleSeparation`: on→Domain.tryAttach / lastStems（含 D-1 磁盘索引）/ 无结果→跳分离页 autoStart；off→Domain.cancel(EDGE)+detach+exitMultiTrack。暂停态打开保持暂停（D-5） |
 | 去分离页 | 可点击项 | 仅竖屏 `showGoSeparate` | `onOpenSpike()` 导航 |
 | 速度竖条 | Slider | value=`speed`；范围=`speedSliderMin..Max`；1.0× 吸附；对数尺度 | `vm.setSpeed` → 改 `_state.speed` + `applyPlaybackParameters`（防抖下发） |
 | 音高竖条 | Slider | value=`pitchSemitones`；范围 -12..12；0 吸附 | `vm.setPitchSemitones` → 改 `_state.pitchSemitones` + `applyPlaybackParameters` |
@@ -60,7 +60,7 @@
 | 2 轨速度簇档位按钮 | Button | 仅 `twoTierEnabled && 有已装候选`；enabled=`hasSong && !busy && benchmarked`；ULTRA 加「⚡」 | `startTwoTier` → 选已装模型 → `startEdgeOption`/`startOption` → 驱动 `domainSnapshot`/`pendingCompletion` |
 | 4 轨档位按钮（快速/质量） | Button | 仅 `fourTierEnabled && 已装`；enabled 同上；≥2× 加「⚡」 | `startTier` → 选模型 → `startSherpaOption`/`startNonSherpaOption` → 驱动 `domainSnapshot` |
 | 去模型库下载 | Button | 仅当 2/4 轨档位全空且 `onOpenModelLibrary!=null` | `onOpenModelLibrary()` 导航 |
-| 分离开关 | Switch | checked=`separationOn`；enabled=`hasSong && (on || !busy)` | `onToggleSeparation` → `vm.toggleSeparation`；开失败 → 提示条 |
+| 分离开关 | Switch（整行可点） | checked=`separationOn`（宿主传 `state.isMultiTrack`）；Switch enabled=`hasSong`（行点击不受它限制） | `onToggleSeparation` → host `domainToggleSeparation`（同播放页） |
 | 补齐前段 | Button | 仅 `pendingBackfillMs>0`；enabled=`hasSong && !busy` | `backfillNow` → `startEdgeOption(src,0)` 续算缺口 |
 | 取消分离 | Button | 仅 `busy` | `vm.cancelSeparation` → 驱动 `domainSnapshot`/`cancelledNotice` |
 | 导出 stem | Button | enabled=`exportableFiles != null`（Finished 且属当前曲） | `requestExport` → `StemExporter.export`；API<29 先请求写权限 → 写 `exportMsg` |
@@ -159,8 +159,8 @@
 
 ## 七、跨功能的关键联动（几个容易踩的耦合）
 
-1. **分离开关（播放页）↔ 分离开关（分离页）↔ 多轨播放**：三者都收敛到 `vm.toggleSeparation` → `_state.isMultiTrack`。播放页和分离页的 Switch 是同一个真源的镜像。
-2. **`isMultiTrack` 的三处镜像**：`PlayerViewModel._state`（UI）、`PlaybackService.inMultiTrack`（真源）、`SessionStateMachine`（派生注入）。改多轨态必须走 `session.syncMode`，不能只改 UI 布尔。
+1. **分离开关（播放页）↔ 分离开关（分离页）↔ 多轨播放**：两页都走 AppShell 的 `domainToggleSeparation`（on→Domain.tryAttach→bridge.loadStems，或 `playerVm.toggleSeparation`）；Switch 都读 `state.isMultiTrack`（=`session.mode` 派生）。
+2. **多轨态单真源**：`SessionStateMachine.mode` 是唯一真源，`PlayerState.isMultiTrack` 由 `withDerived` 派生（`isMultiTrackLoaded` 已是 `get()=session.isMultiTrack` 的只读别名）。Service 侧 `coordinator.active` 是实际有 mixer 的事实源；Service→VM 用显式 `KEY_MT_PHASE`（INACTIVE/LOADING/ACTIVE）。Domain `attachment=Loaded` 要等 `phase=ACTIVE` 确认。
 3. **波形/封面/edgeUi 是异步 collect 回写** `PlayerState` 的：切歌后旧波形/封面可能迟到，靠 token/uri 校验丢弃（见 `WaveformExtractor`/`CoverExtractor`）。
 4. **播放进度双流**：`progressFlow`（高频，位置真源）+ `anchorFlow`（平滑锚点）。UI 只读这两者，不读 `PlayerState.positionMs`（已无 writer）。
 5. **EQ 状态两端**：`SessionStateMachine.eqEnabled`（真源）↔ `EqController`（Service 侧硬件）+ `PlayerState.eqEnabled/eqAvailable/eqLevelsMb`（UI 镜像），经 `session.syncEq` 同步。

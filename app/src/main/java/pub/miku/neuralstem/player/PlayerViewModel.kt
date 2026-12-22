@@ -492,6 +492,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** v0.4.24 / D-1：lastStems 的磁盘索引；冷启动 / 进程被杀后仍可找回已有结果。 */
     private val stemIndex = StemResultIndex(getApplication<Application>())
 
+    /** v0.4.25 / D-5：手动开开关前是暂停态 → 新多轨 ACTIVE 后立即补一条 CMD_PAUSE。 */
+    private var pauseAfterNextMulti = false
+
     /**
      * 对外暴露的 player(单轨)。连接完成前为 null。
      * 类型为 [Player] —— [MediaController] 与 ExoPlayer 均实现它,
@@ -1835,6 +1838,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             if (stems.isNotEmpty()) {
                 separationDomain.onExternalPlaybackStemsLoaded(stems.map { it.third })
             }
+            if (pauseAfterNextMulti) {
+                pauseAfterNextMulti = false
+                userPausedDuringEdge = true
+                Log.i(TAG, "D-5: 新多轨 ACTIVE，但进入前是暂停态 → CMD_PAUSE")
+                sendMtCommand(MultiTrackSession.CMD_PAUSE)
+            }
         } else if (action == TracksSnapshotAction.CLEAR) {
             // ★2026-11-27（2026-11-30 修正注释）：只有**显式空快照**（`[]`）才清状态。
             //   `[]` 的真实来源是 Service 给出了空轨列表（加载/过渡态），**不是**退出信号
@@ -1921,7 +1930,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      *
      * @param stems 每条轨的 (id, 显示名, 文件) —— 顺序即混音顺序
      */
-    fun loadMultiTrack(stems: List<Triple<String, String, File>>, startPositionMs: Long = 0L) {
+    fun loadMultiTrack(stems: List<Triple<String, String, File>>, startPositionMs: Long = 0L, preservePaused: Boolean = false) {
         if (stems.isEmpty()) return
         // ★★ 2026-11-01：**统一在这里校验文件存在**（所有入口的汇合点：
         //   toggleSeparation / AppShell 的 edge 完成 / 4 轨完成）。
@@ -1948,6 +1957,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
+        // ★v0.4.25 / D-5：手动开开关前是暂停态 → 不强制起播（ACTIVE 后补 CMD_PAUSE）。
+        //   preservePaused 只有开关路径传 true；未传（edge 自动切/完成直载）保持旧行为。
+        pauseAfterNextMulti = preservePaused && !_state.value.playWhenReady
         // ★G-3fix：优先带位置的多轨载入（edge 完成后切文件播放入口）；
         //   seek 在 READY 时消费（prepare 后立即 seek 会被丢弃）。
         if (startPositionMs > 0L) {
@@ -2132,15 +2144,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * ★U3/★R-b：切换“分离开关”。
-     * - on=true：若已有分离结果（[lastStems]）→ **`loadMultiTrack` 恢复多轨**
-     *   （不再要求“当前正载入多轨”，修复“关掉后必须重跑分离”的 bug）；
-     *   没有结果 → 返回 false（宿主需先分离）。
-     * - on=false：退多轨 + 重载原曲（**保留** [lastStems]，可再开）。
-     *
-     * @return true = 已处理；false = 宿主需先分离
-     */
-    /**
      * ★诊断探针（2026-11-27）：把多轨/分离相关状态写进 `files/edge_probe.txt`。
      *
      * vivo 会吞 App logcat，这是唯一可靠通道；由关键事件与 `dumpstate` 测试命令调用。
@@ -2158,6 +2161,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /**
+     * ★U3/★R-b：切换“分离开关”。
+     * - on=true：若已有分离结果（[lastStems]）→ **`loadMultiTrack` 恢复多轨**
+     *   （不再要求“当前正载入多轨”，修复“关掉后必须重跑分离”的 bug）；
+     *   没有结果 → 返回 false（宿主需先分离）。
+     * - on=false：退多轨 + 重载原曲（**保留** [lastStems]，可再开）。
+     *
+     * @return true = 已处理；false = 宿主需先分离
+     */
     fun toggleSeparation(on: Boolean): Boolean {
         dumpState("toggleSep($on) 入口")
         if (on) {
@@ -2206,9 +2218,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             // ★G-3fix（用户实报）：必须带上**当前位置**。loadMultiTrack 会给主轨换
             //   MediaItem（mp3 → vocals stem）→ 从 0 开始 → 进度条跳回 0。
             val resumeMs = currentMixPositionMs()
-            Log.i(TAG, "toggleSeparation(true): 用 lastStems(${alive.size}) 恢复多轨 @${resumeMs}ms")
-            loadMultiTrack(stems, startPositionMs = resumeMs)
-            mediaController?.play()
+            val wasPlaying = _state.value.playWhenReady
+            Log.i(TAG, "toggleSeparation(true): 用 lastStems(${alive.size}) 恢复多轨 @${resumeMs}ms (wasPlaying=$wasPlaying)")
+            loadMultiTrack(stems, startPositionMs = resumeMs, preservePaused = true)
+            // D-5：暂停态开开关不再强制 play（ACTIVE 快照会补 CMD_PAUSE）。
+            if (wasPlaying) mediaController?.play()
             return true
         } else {
             // 回原曲：退出多轨 → 重载原曲（单曲）；**保留 lastStems**
@@ -2224,13 +2238,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /**
-     * 退出多轨（用户语义）：关跟随轨后**回到原曲**并从当前位置继续播。
-     *
-     * ★「退出多轨」按钮 / `exitsmt` 命令与「分离开关关」是同一语义：
-     *   只发 `CMD_EXIT` 会让主轨 mediaItem 停留在当前 stem（听感 = 某一轨独响），
-     *   必须重载 [originalUri]（保留 [lastStems]，开关再开可恢复）。
-     */
     /** 清除多轨位置镜像（退出多轨 / 清空当前曲时调）。 */
     private fun clearMixMirror() {
         mixPosMs = 0L
@@ -2268,6 +2275,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         return pos
     }
 
+    /**
+     * 退出多轨（用户语义）：关跟随轨后**回到原曲**并从当前位置继续播。
+     *
+     * ★「退出多轨」按钮 / `exitsmt` 命令与「分离开关关」是同一语义：
+     *   只发 `CMD_EXIT` 会让主轨 mediaItem 停留在当前 stem（听感 = 某一轨独响），
+     *   必须重载 [originalUri]（保留 [lastStems]，开关再开可恢复）。
+     */
     fun exitMultiTrack() {
         if (!_state.value.isMultiTrack) return   // 幂等：非多轨时点「退出多轨」/发 exitsmt 不做任何事
         val facadeMs = runCatching { mediaController?.currentPosition ?: 0L }.getOrDefault(0L)

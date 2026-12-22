@@ -1,3 +1,20 @@
+## v0.4.25（进行中，2026-12-22）：静态 review B1 收尾（D-4–D-8）
+
+- **D-4**：`StemMixer` 的 `AudioTrack.write == 0` 不再当成功（旧实现 framePos+=0 → 同块空转）。
+  bypass 与 Sonic 两条分支都加 `zeroWriteStreak`（sleep 10ms，连续 5 次重建 sink 并 play）；
+  `FakeAudioSink` 加 zero 注入；新增 2 条 JVM 测试（双方都过）。
+- **D-5**：暂停态开分离开关不再强制起播。`loadMultiTrack(..., preservePaused=false)` 默认保持旧行为；
+  开关路径（AppShell bridge / toggleSeparation）传 true，记录 `wasPlaying`；ACTIVE 快照后若此前
+  暂停 → `userPausedDuringEdge=true` + `CMD_PAUSE`。真机：单轨 pwr=false → 开关 on → phase=ACTIVE
+  后 pwr=false，并出现 `D-5: … CMD_PAUSE`。
+- **D-6**：`MultiTrackController.declaredDurationMs` 加 `@Volatile`。
+- **D-7**：`StemExporter.copyViaMediaStore` 检查 `IS_PENDING=0` 的 `update()` 返回行数；
+  <=0 抛错走 catch 删 pending 行，不再“写入成功但文件不可见”。
+- **D-8**：清理 `toggleSeparation()` / `exitMultiTrack()` 的孤儿 KDoc；同步 `UI_STATE_MAP.md`
+  （phase、开关条目、单真源段）、`REMEDIATION_STATUS.md` 基线；修正 `NcmImporter` 注释里
+  过时的 `sh -c` 推荐（现实现是反射 newProcess(String[]) argv）。
+- JVM **554/0**（+2 D-4 测试）。D-5 真机验证；D-4/D-6/D-7 未设备级故障注入（D-4 有 JVM fake sink）。
+
 ## v0.4.24（2026-12-22）：状态统一重构（Phase 0–4）
 
 - 从 v0.4.23 main 新建 `refactor/state-unification`，重新落下

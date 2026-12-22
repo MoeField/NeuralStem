@@ -302,7 +302,7 @@ class MultiTrackController(
     // ==================== 释放 ====================
 
     /** 流式模式声明的整曲时长；null = 用 mixer 已写范围（文件模式）。 */
-    private var declaredDurationMs: Long? = null
+    @Volatile private var declaredDurationMs: Long? = null
 
     private fun releaseAll() {
         runCatching { mixer?.close() }

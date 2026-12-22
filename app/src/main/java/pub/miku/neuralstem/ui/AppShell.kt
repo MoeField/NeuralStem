@@ -204,8 +204,10 @@ fun AppShell(
                         Triple("accompaniment", stemLabel(appCtx, "accompaniment"), files.getOrNull(1) ?: files[0]),
                     )
                 }
-                playerVm.loadMultiTrack(stems, startPositionMs = playerVm.progress.positionMs)
-                playerVm.play()
+                // ★v0.4.25 / D-5：手动 attach 也保持开开关前的暂停/播放态。
+                val wasPlaying = playerVm.state.value.playWhenReady
+                playerVm.loadMultiTrack(stems, startPositionMs = playerVm.progress.positionMs, preservePaused = true)
+                if (wasPlaying) playerVm.play()
                 return true
             }
 

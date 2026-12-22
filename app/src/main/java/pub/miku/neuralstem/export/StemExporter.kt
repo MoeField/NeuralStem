@@ -142,7 +142,13 @@ object StemExporter {
             out.use { o -> src.inputStream().use { it.copyTo(o) } }
             values.clear()
             values.put(MediaStore.Audio.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            val cleared = resolver.update(uri, values, null, null)
+            if (cleared <= 0) {
+                // ★v0.4.25 / D-7：update 失败（返回 0）时文件会永久停在 pending（不可见），
+                //   旧实现仍 return true → 用户看到“导出成功”但相册/播放器找不到文件。
+                //   走下面的 catch：删掉 pending 行并把失败原因冒给 copyTo。
+                throw IllegalStateException("IS_PENDING clear failed (rows=$cleared)")
+            }
         } catch (t: Throwable) {
             // 新文件没写成：删掉 pending 新行，旧文件仍未动。
             runCatching { resolver.delete(uri, null, null) }

@@ -31,7 +31,7 @@ import java.io.File
  * 两条路都试过：
  * | 方案 | 结果 |
  * |---|---|
- * | `Shizuku.newProcess("sh -c cp ...")` | ✅ 直接可用，无需额外声明 |
+ * | `Shizuku.newProcess(String[] argv)`（反射调用，**不经过 `sh -c`**） | ✅ 当前实现；见 shArgv()，路径参数零 shell 拼接 |
  * | `ContentProvider` + `ShizukuBinderWrapper` | ❌ 需自定义 provider + 权限对齐，代码量 3× |
  * 本工具的活就是“复制文件”一件事，**shell 一行命令足够**。
  *

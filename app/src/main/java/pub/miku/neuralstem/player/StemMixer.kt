@@ -345,6 +345,7 @@ class StemMixer(
         val mix = FloatArray(CHUNK_FRAMES * channels)
         val tmp = FloatArray(CHUNK_FRAMES * channels)
         var loopWarn = 0
+        var zeroWriteStreak = 0
 
         while (running && gen == renderGeneration) {
             try {
@@ -489,14 +490,32 @@ class StemMixer(
                         ensureSink()
                         // 新建输出默认 STOPPED；不 play() 会在下一次阻塞写永久卡死。
                         sink?.play()
+                        zeroWriteStreak = 0
                         Thread.sleep(20)
                         continue
                     }
+                    if (written == 0) {
+                        // ★v0.4.25 / D-4：write 返回 0 是“无进展”，不是成功。
+                        //   旧实现照常 framePos += 0 → 立即重读同一块 → 100% 空转。
+                        zeroWriteStreak++
+                        if (zeroWriteStreak >= ZERO_WRITE_REBUILD_THRESHOLD) {
+                            Log.w(TAG, "AudioTrack.write 连续 $zeroWriteStreak 次返回 0 → 重建 AudioTrack")
+                            sink?.release()
+                            sink = null
+                            ensureSink()
+                            sink?.play()
+                            zeroWriteStreak = 0
+                        }
+                        Thread.sleep(10)
+                        continue
+                    }
+                    zeroWriteStreak = 0
                     framePos += (written / channels).toLong()
                     playFrame = framePos
                 } else {
                     // ---- Sonic：变速/变调 ----
                     var writeErr = 0
+                    var zeroWrites = 0
                     stage.process(mix, framesRead) { buf, len ->
                         // ★同上：AudioTrack 会推进传入 buffer 的 position，必须给它 duplicate。
                         val w = runCatching {
@@ -504,6 +523,9 @@ class StemMixer(
                         }.getOrDefault(-1)
                         if (w < 0) {
                             writeErr = -1
+                            0
+                        } else if (w == 0) {
+                            zeroWrites++
                             0
                         } else {
                             w
@@ -518,9 +540,25 @@ class StemMixer(
                         sink = null
                         ensureSink()
                         sink?.play()
+                        zeroWriteStreak = 0
                         Thread.sleep(20)
                         continue
                     }
+                    if (zeroWrites > 0) {
+                        // ★v0.4.25 / D-4：Sonic 输出也按“无进展”处理。
+                        zeroWriteStreak++
+                        if (zeroWriteStreak >= ZERO_WRITE_REBUILD_THRESHOLD) {
+                            Log.w(TAG, "Sonic write 连续 $zeroWriteStreak 次返回 0 → 重建 AudioTrack")
+                            sink?.release()
+                            sink = null
+                            ensureSink()
+                            sink?.play()
+                            zeroWriteStreak = 0
+                        }
+                        Thread.sleep(10)
+                        continue
+                    }
+                    zeroWriteStreak = 0
                 }
 
                 // ★心跳：确认渲染线程真的在推进（排查“位置卡住”时靠它）
@@ -600,6 +638,9 @@ class StemMixer(
 
     companion object {
         private const val TAG = "StemMixer"
+
+        /** D-4：连续多少次 write==0（每轮 sleep 10ms）后重建 AudioTrack。 */
+        private const val ZERO_WRITE_REBUILD_THRESHOLD = 5
 
         /** 仅 debug/TEST_HOOKS：转发到 AudioSink，保持旧测试入口。 */
         var failNextWriteForTest: Boolean

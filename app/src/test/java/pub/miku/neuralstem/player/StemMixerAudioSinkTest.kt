@@ -66,6 +66,62 @@ class StemMixerAudioSinkTest {
     }
 
     @Test
+    fun `D4 write 返回 0 时不空转，连续多次后重建 sink`() {
+        val sinks = mutableListOf<FakeAudioSink>()
+        val mixer = StemMixer(
+            sampleRate = 44100,
+            channels = 2,
+            gainProvider = { 1f },
+            sinkFactory = { _, _ ->
+                FakeAudioSink().also { f ->
+                    if (sinks.isEmpty()) f.zeroNextWrites = 100_000
+                    sinks += f
+                }
+            },
+            stageFactory = { sr, ch -> SonicStage(sr, ch, 1024) },
+        )
+        try {
+            mixer.load(listOf("vocals" to FakeSource(441_000)))
+            mixer.play()
+
+            assertTrue("write 返回 0 连续多次后应重建 sink", awaitTrue(2_000) { sinks.size >= 2 })
+            assertTrue("首次 sink 应确实收到过零写入", sinks[0].zeroWritesCount >= 5)
+            assertTrue("新 sink 应恢复写入", awaitTrue(2_000) { sinks[1].writesF.isNotEmpty() })
+            assertTrue("重建后仍应处于播放态", mixer.isPlaying)
+        } finally {
+            mixer.close()
+        }
+    }
+
+    @Test
+    fun `D4 Sonic 分支 write 返回 0 同样会重建 sink`() {
+        val sinks = mutableListOf<FakeAudioSink>()
+        val mixer = StemMixer(
+            sampleRate = 44100,
+            channels = 2,
+            gainProvider = { 1f },
+            sinkFactory = { _, _ ->
+                FakeAudioSink().also { f ->
+                    if (sinks.isEmpty()) f.zeroNextWrites = 100_000
+                    sinks += f
+                }
+            },
+            stageFactory = { sr, ch -> SonicStage(sr, ch, 1024) },
+        )
+        try {
+            mixer.load(listOf("vocals" to FakeSource(441_000)))
+            mixer.setSpeedPitch(1.5f, 1f)   // 走 Sonic 路径
+            mixer.play()
+
+            assertTrue("Sonic 路径也应检测到连续零写入并重建", awaitTrue(2_000) { sinks.size >= 2 })
+            assertTrue(sinks[0].zeroWritesCount >= 5)
+            assertTrue("新 sink 应有 ByteBuffer 写入", awaitTrue(2_000) { sinks[1].writesB.isNotEmpty() })
+        } finally {
+            mixer.close()
+        }
+    }
+
+    @Test
     fun `I3 曲尾 ended 后重新 play 从 0 重启`() {
         val mixer = StemMixer(
             sampleRate = 44100,
