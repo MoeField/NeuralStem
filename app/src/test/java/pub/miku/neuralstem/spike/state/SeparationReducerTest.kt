@@ -169,6 +169,27 @@ class SeparationReducerTest {
     }
 
     @Test
+    fun playback_load_requested_marks_attempt_without_attaching() {
+        // v0.4.24 Phase 3：AppShell 直接 load 后先标记 attempted（拦住 coverage tick 的
+        // 第二次 LoadStems），但 attachment 必须等 ACTIVE 确认。
+        val s = runningEdge()
+        val r = reduce(s, SeparationEvent.External.PlaybackStemsLoadRequested(1L))
+        assertEquals(1L, r.snapshot.autoAttachAttemptedFor)
+        assertEquals(AttachmentState.None, r.snapshot.attachment)
+
+        val coverage = s.job!!.coverage.copy(
+            watermarkFrame = 900L,
+            coveredRanges = listOf(100L..899L),
+        )
+        val after = reduce(
+            r.snapshot,
+            SeparationEvent.Domain.CoverageUpdated(1L, coverage, gateReady = true),
+        )
+        assertTrue(after.effects.none { it is SeparationEffect.LoadStems })
+        assertEquals(AttachmentState.None, after.snapshot.attachment)
+    }
+
+    @Test
     fun edge_skips_auto_load_when_playback_already_attached_this_job() {
         // v0.4.22：AppShell 的 edge effect 已经直接 loadMultiTrack 并回报
         // PlaybackStemsLoaded；后续 tick 的 gateReady CoverageUpdated 不得再 load。
@@ -280,6 +301,27 @@ class SeparationReducerTest {
         assertTrue(r.snapshot.separationOn)
         assertEquals(AttachmentState.Loaded(1L, trackA, vocalsAndAccomp), r.snapshot.attachment)
         assertNull(r.snapshot.job!!.operation)
+    }
+
+    @Test
+    fun stemsLoaded_with_other_files_is_ignored() {
+        // v0.4.24 Phase 3：phase=ACTIVE 的确认可能晚到；旧文件组不能 attach 到当前 job。
+        val s = runningEdge()
+        val loading = reduce(
+            s,
+            SeparationEvent.Domain.CoverageUpdated(
+                1L,
+                s.job!!.coverage.copy(
+                    watermarkFrame = 1_000L,
+                    coveredRanges = listOf(100L..999L),
+                ),
+                gateReady = true,
+            ),
+        ).snapshot
+        val r = reduce(loading, SeparationEvent.Domain.StemsLoaded(1L, fourStems))
+        assertTrue(r.snapshot.attachment is AttachmentState.None)
+        assertTrue(r.snapshot.job!!.operation is Operation.LoadingStems)
+        assertTrue(r.effects.isEmpty())
     }
 
     @Test

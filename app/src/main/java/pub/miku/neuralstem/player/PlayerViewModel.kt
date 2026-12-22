@@ -1830,6 +1830,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     isReady = _state.value.isReady || inMt,
                 ),
             )
+            // ★v0.4.24 Phase 3：这一刻才拿到 Service 的 phase=ACTIVE 确认（真的载入了）。
+            //   回报 Domain.StemsLoaded → attachment=Loaded；AppShell / bridge 不再乐观回报。
+            if (stems.isNotEmpty()) {
+                separationDomain.onExternalPlaybackStemsLoaded(stems.map { it.third })
+            }
         } else if (action == TracksSnapshotAction.CLEAR) {
             // ★2026-11-27（2026-11-30 修正注释）：只有**显式空快照**（`[]`）才清状态。
             //   `[]` 的真实来源是 Service 给出了空轨列表（加载/过渡态），**不是**退出信号

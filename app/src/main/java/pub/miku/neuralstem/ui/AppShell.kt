@@ -235,6 +235,7 @@ fun AppShell(
                 true
             } else if (playerVm.toggleSeparation(true)) {
                 Log.i("AppShell", "分离开关(on) → 播放器内存 stems")
+                separationDomain.onPlaybackStemsLoadRequested()
                 true
             } else {
                 Log.i("AppShell", "分离开关(on) → 无结果，跳分离页并自动开始")
@@ -436,10 +437,10 @@ fun AppShell(
                     startPositionMs = posMs,
                 )
                 playerVm.play()
-                // 让 Domain.attachment 知道「播放器已经真的载入了」，否则：
-                //   - 下一次 gateReady 的 CoverageUpdated 会再发一次 LoadStems（重复 load）；
-                //   - 用户关开关时 onDetach 拿不到 Loaded → 不会记 suppression。
-                separationDomain.onExternalPlaybackStemsLoaded(listOf(vf, af))
+                // v0.4.24 Phase 3：不在这里乐观回报 Loaded。等 Service 的 phase=ACTIVE
+                // 快照到达后，PlayerViewModel.applyTracksSnapshot 再确认 Domain attachment。
+                // 先标 autoAttachAttemptedFor，防止 coverage tick 的 LoadStems 再 load 一次。
+                separationDomain.onPlaybackStemsLoadRequested()
             } else {
                 // 回退路径（旧 ring buffer 模式）：保持原有行为。
                 Log.i("AppShell", "edge gate=${edgeGate} → 流式(ring buffer) @${posMs}ms")
@@ -528,7 +529,7 @@ fun AppShell(
                             ),
                         )
                         playerVm.play()
-                        separationDomain.onExternalPlaybackStemsLoaded(files)
+                        separationDomain.onPlaybackStemsLoadRequested()
                         // ★#3：延迟 0.8s 再跳页——让用户看到“✅ 分离完成”，
                         //   而不是从 79% 直接消失（观感像“卡住后突然没了”）。
                         scope.launch {
@@ -554,7 +555,7 @@ fun AppShell(
                                 },
                             )
                             playerVm.play()
-                            separationDomain.onExternalPlaybackStemsLoaded(files)
+                            separationDomain.onPlaybackStemsLoadRequested()
                         }
                         scope.launch {
                             delay(JUMP_DELAY_MS)

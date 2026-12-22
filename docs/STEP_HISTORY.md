@@ -1,4 +1,4 @@
-## v0.4.24（进行中，2026-12-22）：状态统一重构（Phase 0–2）
+## v0.4.24（进行中，2026-12-22）：状态统一重构（Phase 0–3）
 
 - 从 v0.4.23 main 新建 `refactor/state-unification`，重新落下
   `isMultiTrackLoaded` 收归（上一版 hotfix 没含它）：`private val … get() = session.isMultiTrack`；
@@ -35,6 +35,20 @@
     （否则 Phase LOADING 快照先到时会看到 state.isMultiTrack 还是 false）；
   - JVM **546/0**；真机日志 `phase=LOADING → 保持现状 (tracks=0)`（该行 mt=true）→
     `phase=ACTIVE 2 轨 (inMultiTrack=true)`；OFF → `phase=INACTIVE` → Single；clear-task 仍原曲。
+
+- **Phase 3：Domain attachment 等 Service 确认**：
+  - `SeparationDomain.loadStems` 在 `bridge.loadStems` 返回 true 后**不再**发 `StemsLoaded`
+    （只是 accepted）；`PlayerViewModel` 收到 `phase=ACTIVE` 的 SET_MULTI 后，才
+    `onExternalPlaybackStemsLoaded(files)` → `Domain.StemsLoaded`。job 为空（D-1 索引恢复）
+    走 `External.PlaybackStemsLoaded` 兼容分支。
+  - `onStemsLoaded` 现在要求 `job.files.paths == e.files.paths`，过期/换 job 的确认被忽略。
+  - AppShell 的 3 处直接 `loadMultiTrack` 后立即确认已删除；改为
+    `separationDomain.onPlaybackStemsLoadRequested()`（`External.PlaybackStemsLoadRequested`）
+    ——只标 `autoAttachAttemptedFor`、**不接 attachment**，防 coverage tick 再发 LoadStems。
+    （实测这条是必需的：去掉乐观确认后，EDGE gate 后出现 2 次 loadMultiTrack；加回后为 1。）
+  - JVM **548/0**（新增“载入请求只标 attempted 不 attach”“文件组不匹配的确认忽略”测试）。
+  - 真机：EDGE gate → `confirm playback stems: files=2 job=1` → attachment 确认成功（after 100ms
+    `attachment=true job=1 op=null`）→ OFF / Single；D-1 索引路径（job=null）同样确认后 Loaded。
 
 ## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
 

@@ -241,6 +241,12 @@ sealed interface SeparationEvent {
             val jobId: Long?,
             val files: StemFiles,
         ) : External
+        /**
+         * v0.4.24 Phase 3：宿主已经开始 loadMultiTrack（Service 尚未确认 ACTIVE）。
+         * 只用于把 autoAttachAttemptedFor 标上，防止 EDGE 的 coverage tick 再发一次
+         * LoadStems；**不**改 attachment（那要等 phase=ACTIVE 的确认）。
+         */
+        data class PlaybackStemsLoadRequested(val jobId: Long) : External
         data object PlaybackEnded : External
         /** 磁盘 stem 缓存已清理；旧 job.files/lastFinished 必须失效。 */
         data object StemsCacheCleared : External

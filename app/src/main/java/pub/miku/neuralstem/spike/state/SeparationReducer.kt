@@ -28,6 +28,7 @@ object SeparationReducer {
             is SeparationEvent.Domain.StemsLoadFailed -> onStemsLoadFailed(snapshot, event)
             is SeparationEvent.External.TrackChanged -> onTrackChanged(snapshot, event.trackKey)
             is SeparationEvent.External.PlaybackStemsLoaded -> onPlaybackStemsLoaded(snapshot, event)
+            is SeparationEvent.External.PlaybackStemsLoadRequested -> onPlaybackStemsLoadRequested(snapshot, event)
             SeparationEvent.External.PlaybackEnded -> onPlaybackEnded(snapshot)
             SeparationEvent.External.StemsCacheCleared -> onStemsCacheCleared(snapshot)
             is SeparationEvent.External.ServiceLost -> onServiceLost(snapshot, event.service)
@@ -421,6 +422,13 @@ object SeparationReducer {
         if (job.lifecycle is Lifecycle.Stopping) {
             return ReduceResult(s)
         }
+        // ★v0.4.24 Phase 3：确认必须对应当前 job.files 的同一组文件。Phase ACTIVE 快照
+        //   可能晚到（换 job / 新任务已 Preparing）→ 旧文件绝不能 attach 到新 job 上；
+        //   job.files 为 null（还没产出文件）也一律不接受。
+        val expected = job.files
+        if (expected == null || expected.paths != e.files.paths) {
+            return ReduceResult(s)
+        }
         // 用户在加载期间关掉开关：不 attach；清掉 loading，避免一直转。
         if (s.autoAttachSuppressedFor == e.jobId) {
             return ReduceResult(
@@ -507,6 +515,21 @@ object SeparationReducer {
             }
         }
         return ReduceResult(next, effects)
+    }
+
+    /**
+     * v0.4.24 Phase 3：宿主已直接发起 loadMultiTrack（Service 尚未 ACTIVE）。
+     * 只把 autoAttachAttemptedFor 标上，拦掉 EDGE coverage tick 的第二次 LoadStems；
+     * 绝不改 attachment（等 phase=ACTIVE 确认才 Loaded）。
+     */
+    private fun onPlaybackStemsLoadRequested(
+        s: SeparationSnapshot,
+        e: SeparationEvent.External.PlaybackStemsLoadRequested,
+    ): ReduceResult {
+        val job = s.job ?: return ReduceResult(s)
+        if (job.jobId != e.jobId || job.isTerminal) return ReduceResult(s)
+        if (s.autoAttachAttemptedFor == job.jobId) return ReduceResult(s)
+        return ReduceResult(s.copy(autoAttachAttemptedFor = job.jobId))
     }
 
     /**

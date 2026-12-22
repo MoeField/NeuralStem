@@ -174,20 +174,39 @@ class SeparationDomain private constructor(private val app: Application) {
     }
 
     /**
-     * 兼容旧直接 loadMultiTrack 路径：把“播放器已经载入 stems”的事实同步回 Domain。
-     * 正常路径应优先 tryAttach，不应依赖此方法。
+     * v0.4.24 Phase 3：Service 已确认 `phase=ACTIVE`（播放器真的载入了 stems）后，
+     * 由 PlayerViewModel.applyTracksSnapshot 调用，把事实回报成 Domain.StemsLoaded。
+     * （reducer 会核对文件组与当前 job.files 一致，过期/换 job 的确认会被忽略。）
      */
+    /** v0.4.24 Phase 3：宿主已发起 loadMultiTrack（未确认）→ 拦掉 EDGE 的重复 LoadStems。 */
+    fun onPlaybackStemsLoadRequested() {
+        val job = controller.snapshot.value.job ?: return
+        controller.send(SeparationEvent.External.PlaybackStemsLoadRequested(job.jobId))
+    }
+
     fun onExternalPlaybackStemsLoaded(files: List<File>) {
         if (files.isEmpty()) return
-        val trackKey = controller.snapshot.value.currentTrackKey ?: return
-        val jobId = controller.snapshot.value.job?.jobId
-        controller.send(
-            SeparationEvent.External.PlaybackStemsLoaded(
-                trackKey = trackKey,
-                jobId = jobId,
-                files = StemFiles(files.map { it.absolutePath }),
-            ),
-        )
+        val snap = controller.snapshot.value
+        val job = snap.job
+        Log.i(TAG, "confirm playback stems: files=${files.size} job=${job?.jobId}")
+        if (job != null) {
+            controller.send(
+                SeparationEvent.Domain.StemsLoaded(
+                    jobId = job.jobId,
+                    files = StemFiles(files.map { it.absolutePath }),
+                ),
+            )
+        } else {
+            // D-1 磁盘索引恢复（冷启动后 Domain 没有 job）——使用兼容的“播放事实”事件。
+            val trackKey = snap.currentTrackKey ?: return
+            controller.send(
+                SeparationEvent.External.PlaybackStemsLoaded(
+                    trackKey = trackKey,
+                    jobId = null,
+                    files = StemFiles(files.map { it.absolutePath }),
+                ),
+            )
+        }
     }
 
     fun detach() {
@@ -340,7 +359,10 @@ class SeparationDomain private constructor(private val app: Application) {
         armTimeout(effect.jobId, OperationKind.LOADING_STEMS, LOAD_TIMEOUT_MS)
         val ok = runCatching { bridge.loadStems(effect.jobId, files) }.getOrDefault(false)
         if (ok) {
-            sendDomain(SeparationEvent.Domain.StemsLoaded(effect.jobId, effect.files))
+            // ★v0.4.24 Phase 3：这里只是“已受理”。attachment=Loaded 必须等 Service 的
+            //   phase=ACTIVE 快照 → PlayerViewModel.applyTracksSnapshot → onExternalPlaybackStemsLoaded
+            //   → Domain.StemsLoaded（确认）。bridge 的同步 true 不能当“已载入”。
+            Log.i(TAG, "loadStems accepted job=${effect.jobId}; waiting for Service ACTIVE")
         } else {
             sendDomain(SeparationEvent.Domain.StemsLoadFailed(effect.jobId, app.getString(R.string.sep_err_load_failed)))
         }
