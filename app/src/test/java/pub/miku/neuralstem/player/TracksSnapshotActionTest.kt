@@ -5,11 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 多轨快照三态判别模型测试。
- * 锁住 8f56995（null 快照不清多轨态）与 3c81716（edge 切轨）修复后的语义：
- * - null（快照缺失）→ KEEP（保持现有多轨态）
- * - 空 JSON `[]` / `""`（显式空快照）→ CLEAR（清空）
- * - 非空 tracks → SET_MULTI（置多轨）
+ * v0.4.24 Phase 2：快照按**显式 MultiTrackPhase** 判定，不再用 tracksJson 的
+ * null / "[]" / 非空三态猜谜。
  */
 class TracksSnapshotActionTest {
 
@@ -20,30 +17,70 @@ class TracksSnapshotActionTest {
     )
 
     @Test
-    fun `null 快照保持现有多轨态`() {
-        assertEquals(TracksSnapshotAction.KEEP, resolveTracksSnapshotAction(null, emptyList()))
+    fun `ACTIVE 且 tracks 非空 → SET_MULTI`() {
+        assertEquals(
+            TracksSnapshotAction.SET_MULTI,
+            resolveTracksSnapshotAction(MultiTrackPhase.ACTIVE, listOf(track)),
+        )
     }
 
     @Test
-    fun `空 JSON 清空多轨态`() {
-        assertEquals(TracksSnapshotAction.CLEAR, resolveTracksSnapshotAction("[]", emptyList()))
-        assertEquals(TracksSnapshotAction.CLEAR, resolveTracksSnapshotAction("", emptyList()))
+    fun `INACTIVE → CLEAR`() {
+        assertEquals(
+            TracksSnapshotAction.CLEAR,
+            resolveTracksSnapshotAction(MultiTrackPhase.INACTIVE, emptyList()),
+        )
+        assertEquals(
+            TracksSnapshotAction.CLEAR,
+            resolveTracksSnapshotAction(MultiTrackPhase.INACTIVE, listOf(track)),
+        )
     }
 
     @Test
-    fun `非空 tracks 置多轨`() {
-        assertEquals(TracksSnapshotAction.SET_MULTI, resolveTracksSnapshotAction("[...]", listOf(track)))
-    }
-
-    @Test
-    fun `KEEP 快照不能改写会话模式`() {
-        // v0.4.22 回归：旧实现对 KEEP 也 syncMode(Single)，随后 withDerived()
-        // 把 UI 的 isMultiTrack 打回 false —— 播放着多轨、开关却显示原曲。
+    fun `LOADING 不动现状（保留乐观多轨态，不闪回原曲）`() {
+        assertEquals(
+            TracksSnapshotAction.KEEP,
+            resolveTracksSnapshotAction(MultiTrackPhase.LOADING, listOf(track)),
+        )
+        assertEquals(
+            TracksSnapshotAction.KEEP,
+            resolveTracksSnapshotAction(MultiTrackPhase.LOADING, emptyList()),
+        )
         assertNull(tracksSnapshotSessionMode(TracksSnapshotAction.KEEP, emptyList()))
     }
 
     @Test
-    fun `SET_MULTI 建立多轨模式 CLEAR 回到单轨`() {
+    fun `缺 phase 保持现状`() {
+        assertEquals(
+            TracksSnapshotAction.KEEP,
+            resolveTracksSnapshotAction(null, listOf(track)),
+        )
+        assertEquals(
+            TracksSnapshotAction.KEEP,
+            resolveTracksSnapshotAction(null, emptyList()),
+        )
+    }
+
+    @Test
+    fun `ACTIVE 空 tracks 不当退出`() {
+        assertEquals(
+            TracksSnapshotAction.KEEP,
+            resolveTracksSnapshotAction(MultiTrackPhase.ACTIVE, emptyList()),
+        )
+    }
+
+    @Test
+    fun `parse phase 只接受已知枚举名`() {
+        assertEquals(MultiTrackPhase.ACTIVE, parseMultiTrackPhase("ACTIVE"))
+        assertEquals(MultiTrackPhase.LOADING, parseMultiTrackPhase("LOADING"))
+        assertEquals(MultiTrackPhase.INACTIVE, parseMultiTrackPhase("INACTIVE"))
+        assertNull(parseMultiTrackPhase(null))
+        assertNull(parseMultiTrackPhase(""))
+        assertNull(parseMultiTrackPhase("bogus"))
+    }
+
+    @Test
+    fun `session mode 映射`() {
         assertEquals(
             SessionMode.MultiTrack("primary", listOf("vocals")),
             tracksSnapshotSessionMode(TracksSnapshotAction.SET_MULTI, listOf(track)),
@@ -52,5 +89,6 @@ class TracksSnapshotActionTest {
             SessionMode.Single,
             tracksSnapshotSessionMode(TracksSnapshotAction.CLEAR, emptyList()),
         )
+        assertNull(tracksSnapshotSessionMode(TracksSnapshotAction.KEEP, listOf(track)))
     }
 }

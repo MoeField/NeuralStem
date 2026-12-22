@@ -88,40 +88,34 @@ internal fun parseTracksJson(json: String?): List<PlayerViewModel.TrackUiState> 
     }.getOrDefault(emptyList())
 }
 
-/** 多轨快照三态判别结果。 */
+/** 快照处理动作（按显式阶段判定）。 */
 internal enum class TracksSnapshotAction { SET_MULTI, CLEAR, KEEP }
 
+/** 解析 extras 里的 phase 字符串；缺键 / 非法 → null（= 不动，兼容旧快照）。 */
+internal fun parseMultiTrackPhase(raw: String?): MultiTrackPhase? =
+    MultiTrackPhase.entries.firstOrNull { it.name == raw }
+
 /**
- * 三态判别（纯函数，便于 JVM 测试，锁住 8f56995/3c81716 的语义）。
+ * ★v0.4.24 Phase 2：显式 MULTI-TRACK 阶段 → 动作（纯函数）。
  *
- * 三态的**真实来源**（2026-11-30 按审查报告修正注释）：
- * - **非空 tracks** → [TracksSnapshotAction.SET_MULTI]：Service 正常推送的多轨快照。
- * - **json 非 null 但 tracks 为空** → [TracksSnapshotAction.CLEAR]：Service 明确给出空轨列表
- *   （`buildTracksJson(emptyList())` = `"[]"`；当前实现里主要在**加载中/过渡态**出现，
- *   **不是**“Service 确认已退出”的可靠退出信号）。
- * - **json 为 null** → [TracksSnapshotAction.KEEP]：这次 extras 里根本没有该键
- *   （`pushNow()` 只在 `snapshot() != null` 时写 tracksJson，而 `snapshot()` 在
- *   `!coordinator.active || current == null` 时返回 null）→ 保持现有多轨态。
+ * - [MultiTrackPhase.ACTIVE] 且 tracks 非空 → SET_MULTI；
+ * - [MultiTrackPhase.INACTIVE] → CLEAR（session.mode 回 Single）；
+ * - [MultiTrackPhase.LOADING] / 缺键 / ACTIVE 但空轨 → KEEP（不动）。
  *
- * 注意：**退出多轨并不依赖 CLEAR**——`exitMultiTrack()` / `doLoad()` 会把
- * `session.mode` 同步回 Single（`isMultiTrack` 由它派生）；CLEAR 只是兜底。
+ * LOADING 必须 KEEP：`loadMultiTrack` 刚乐观置了 MultiTrack，如果这时看到
+ * 「还没数据」就清回 Single → 开关闪回“原曲”。缺键（旧快照/过渡态）同理。
+ * ACTIVE 空轨也当协议异常，绝不能被当成“退出”。
  */
 internal fun resolveTracksSnapshotAction(
-    json: String?,
+    phase: MultiTrackPhase?,
     tracks: List<PlayerViewModel.TrackUiState>,
 ): TracksSnapshotAction = when {
-    tracks.isNotEmpty() -> TracksSnapshotAction.SET_MULTI
-    json != null -> TracksSnapshotAction.CLEAR
+    phase == MultiTrackPhase.ACTIVE && tracks.isNotEmpty() -> TracksSnapshotAction.SET_MULTI
+    phase == MultiTrackPhase.INACTIVE -> TracksSnapshotAction.CLEAR
     else -> TracksSnapshotAction.KEEP
 }
 
-/**
- * 快照动作 → 要写进 [SessionStateMachine] 的会话模式。
- *
- * `null` = 不改。KEEP 是「这一帧 extras 里没有 tracks 键（快照缺失/过渡态）」，
- * 必须保持现有模式——旧实现无条件把非 SET_MULTI 都写成 Single，
- * 随后任何 `withDerived()` 都会把 UI 的 isMultiTrack 打回 false（开关显示原曲）。
- */
+/** 快照动作 → 要写进 [SessionStateMachine] 的会话模式；null = 不改。 */
 internal fun tracksSnapshotSessionMode(
     action: TracksSnapshotAction,
     tracks: List<PlayerViewModel.TrackUiState>,
@@ -227,8 +221,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
     fun consumeUserMessage() { _userMessage.value = null }
 
-    /** ★B1：上一次应用的 tracks JSON；progress extras 每 200ms 触发，避免重复解析/刷日志。 */
-    private var lastTracksJson: String? = null
+    /** ★B1：上一次应用的 (phase, tracksJson) 签名；progress extras 每 200ms 触发，避免重复解析/刷日志。 */
+    private var lastSnapshotSignature: String? = null
     /** ★B6：队列恢复每个 currentUri 只尝试一次，避免 progress extras 反复读歌单文件。 */
     private var queueRestoreForUri: String? = null
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -542,13 +536,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** MediaController extras 变化（多轨快照/EQ/位置）。 */
     private fun onExtrasChanged(extras: Bundle) {
+        val phase = parseMultiTrackPhase(extras.getString(MultiTrackSession.KEY_MT_PHASE))
         val tracksJson = extras.getString(MultiTrackSession.KEY_TRACKS_JSON)
-        if (tracksJson != lastTracksJson) {
-        lastTracksJson = tracksJson
-        applyTracksSnapshot(tracksJson)
+        // v0.4.24 Phase 2：阶段变化也要处理（LOADING / INACTIVE 都可能没有 tracksJson）。
+        val signature = "${phase?.name ?: "?"}|${tracksJson.orEmpty()}"
+        if (signature != lastSnapshotSignature) {
+        lastSnapshotSignature = signature
+        applyTracksSnapshot(phase, tracksJson)
         // ★B1：VM/Activity 重建后恢复 originalUri/lastStems/变速变调。
-        val isMt = !tracksJson.isNullOrBlank() &&
-            runCatching { JSONArray(tracksJson).length() > 0 }.getOrDefault(false)
+        val isMt = phase == MultiTrackPhase.ACTIVE && !tracksJson.isNullOrBlank()
         if (isMt) {
             val ou = extras.getString(MultiTrackSession.KEY_ORIGINAL_URI)
             if (!ou.isNullOrBlank()) {
@@ -572,7 +568,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             Log.i(TAG, "B1 extras: originalUri=$ou speed=$sp pitchRate=$pr")
         }
         restoreQueueFromPlaylistIfIdle()
-        }   // tracksJson 变化时才应用
+        }   // phase / tracks 变化时才应用
         applyEqSnapshot(extras.getString(MultiTrackSession.KEY_EQ_JSON))
         // ★2026-11-01：多轨真实位置来自 StemMixer（单 AudioTrack），
         //   主轨 ExoPlayer 只是静音门面，它的 currentPosition 不可用。
@@ -1809,9 +1805,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
 
     /** 把 Service 回传的多轨快照镜像到 UI state。 */
-    private fun applyTracksSnapshot(json: String?) {
+    private fun applyTracksSnapshot(phase: MultiTrackPhase?, json: String?) {
         val tracks = parseTracksJson(json)
-        val action = resolveTracksSnapshotAction(json, tracks)
+        val action = resolveTracksSnapshotAction(phase, tracks)
         val inMt = action == TracksSnapshotAction.SET_MULTI
         // ★状态机：只在快照**明确**说明多轨/退出时同步；KEEP（无该键）保持现状。
         //   v0.4.22：旧写法把 KEEP 也写成 Single —— 随后 applyEqSnapshot 的
@@ -1848,11 +1844,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
         } else {
-            Log.i(TAG, "tracks snapshot: null（快照缺失，保持现有多轨态）")
-            dumpState("snapshot(null)")
+            // LOADING（保持刚下发的乐观多轨态）/ 缺 phase / ACTIVE 空轨 → 不动。
+            Log.i(TAG, "tracks snapshot: phase=$phase → 保持现状 (tracks=${tracks.size})")
+            dumpState("snapshot(keep phase=$phase)")
         }
-        Log.i(TAG, "tracks snapshot: ${tracks.size} 轨 (inMultiTrack=$inMt, lastStems=$lastStems)")
-        dumpState("snapshot(inMt=$inMt)")
+        Log.i(TAG, "tracks snapshot: phase=$phase ${tracks.size} 轨 (inMultiTrack=$inMt, lastStems=$lastStems)")
+        dumpState("snapshot(phase=$phase action=$action)")
     }
 
     /** 把 Service 回传的 EQ 状态快照镜像到 UI state（M3-P3）。 */
@@ -1965,6 +1962,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         //      可能同步发生；若标志晚设，skip 就会落空（真机实测踩过）。
         //   ② ensureOriginalWaveformForMultiTrack()：原曲波形缺失时从 originalUri 补提取。
         session.syncMode(SessionMode.MultiTrack(stems.first().first, stems.map { it.first }))
+        // ★v0.4.24：状态机 mode 已切，UI 镜像立刻派生 —— 否则 CMD_LOAD 的 phase=LOADING
+        //   快照可能先到、这一刻 state.isMultiTrack 还是 false（闪一帧原曲）。
+        pushDerived()
         ensureOriginalWaveformForMultiTrack()
         // ★F5.1：为各 stem 提取波形（转盘外环叠加显示）
         extractStemWaveforms(stems)
@@ -2019,6 +2019,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadEdgeMultiTrack(startPositionMs: Long) {
         // 同上：流式多轨也必须同步会话状态机。
         session.syncMode(SessionMode.MultiTrack("vocals", listOf("vocals", "accompaniment")))
+        pushDerived()
         ensureOriginalWaveformForMultiTrack()
         // 同上：这里不能 pause 门面（异步命令可能晚到，把 Service 的 play 覆盖掉）。
         val items = JSONArray().apply {

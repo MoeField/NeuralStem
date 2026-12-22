@@ -121,6 +121,9 @@ internal class PlayerCommandHandler(
         val startMs = args.getLong(MultiTrackSession.KEY_START_MS, 0L)
         val title = args.getString(MultiTrackSession.KEY_TITLE)
         coordinator.loadDisk(items, startMs, title)?.let { return err(it) }
+        // ★v0.4.24：loadPending 已置位 → 立刻推一次 phase=LOADING 的快照，
+        //   让 VM 知道处于过渡态，而不是从“没数据”猜。
+        onTracksChanged()
         return ok("loading")
     }
 
@@ -153,6 +156,7 @@ internal class PlayerCommandHandler(
         val startMs = args.getLong(MultiTrackSession.KEY_START_MS, 0L)
         val title = args.getString(MultiTrackSession.KEY_TITLE)
         coordinator.loadStream(items, startMs, title)?.let { return err(it) }
+        onTracksChanged()   // phase=LOADING（同 loadDisk）
         return ok("loading-stream")
     }
 

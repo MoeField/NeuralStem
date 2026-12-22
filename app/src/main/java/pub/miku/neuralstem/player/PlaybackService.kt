@@ -144,6 +144,15 @@ class PlaybackService : MediaSessionService() {
         session = { mediaSession },
         eqJson = { eqHost.snapshotJson() },
         onTick = { reconcileFacadeToMixer() },
+        phase = {
+            // ★v0.4.24 Phase 2：显式阶段。loadPending 优先（正在换/装多轨时即使
+            //   active 还留着旧值也只能算 LOADING，不能让 VM 把旧轨当 ACTIVE）。
+            when {
+                coordinator.loadPending -> MultiTrackPhase.LOADING
+                coordinator.active && coordinator.current != null -> MultiTrackPhase.ACTIVE
+                else -> MultiTrackPhase.INACTIVE
+            }
+        },
         snapshot = {
             val c = coordinator.current
             if (!coordinator.active || c == null) {

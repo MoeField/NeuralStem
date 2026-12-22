@@ -1,4 +1,4 @@
-## v0.4.24（进行中，2026-12-22）：状态统一重构（Phase 0–1.5）
+## v0.4.24（进行中，2026-12-22）：状态统一重构（Phase 0–2）
 
 - 从 v0.4.23 main 新建 `refactor/state-unification`，重新落下
   `isMultiTrackLoaded` 收归（上一版 hotfix 没含它）：`private val … get() = session.isMultiTrack`；
@@ -21,6 +21,20 @@
   `toggleSeparation(true): 磁盘索引恢复 2 stems` → 仅 1 次 loadMultiTrack → `mode=MultiTrack`；
   **无 startEngine**。删掉索引里的一个 stem 再重启点开关 → `StemIndex: lookup: stale … removed`
   → `无分离结果 → 需先分离` → autoStart EDGE。
+
+- **Phase 2：显式多轨阶段**（不再用 tracksJson 的 null / "[]" / 非空猜谜）：
+  - `MultiTrackSession.MultiTrackPhase { INACTIVE, LOADING, ACTIVE }` + `KEY_MT_PHASE`；
+  - Service 的 phase 由 `coordinator.loadPending / active` 映射；`SnapshotPublisher` **每次**写 phase
+    （LOADING 也推），非 ACTIVE 不写 tracks/mix 数据；`PlayerCommandHandler` 在 loadDisk/loadStream
+    受理后立刻 `onTracksChanged()` → LOADING 快照；
+  - `PlayerViewModel`：`parseMultiTrackPhase` + `resolveTracksSnapshotAction(phase, tracks)`；
+    LOADING / 缺键 / ACTIVE 空轨 → KEEP，INACTIVE → CLEAR；`lastSnapshotSignature` 为
+    `phase|tracksJson`；旧三态判定与旧 `lastTracksJson` 删除；`TracksSnapshotActionTest` 改成
+    phase 矩阵（7 条）；
+  - `loadMultiTrack` / `loadEdgeMultiTrack` 在 `session.syncMode(MultiTrack)` 后立刻 `pushDerived()`
+    （否则 Phase LOADING 快照先到时会看到 state.isMultiTrack 还是 false）；
+  - JVM **546/0**；真机日志 `phase=LOADING → 保持现状 (tracks=0)`（该行 mt=true）→
+    `phase=ACTIVE 2 轨 (inMultiTrack=true)`；OFF → `phase=INACTIVE` → Single；clear-task 仍原曲。
 
 ## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
 

@@ -22,6 +22,8 @@ internal class SnapshotPublisher(
     private val session: () -> MediaSession?,
     private val eqJson: () -> String,
     private val onTick: () -> Unit,
+    /** v0.4.24：显式多轨阶段（INACTIVE / LOADING / ACTIVE），每次快照必写。 */
+    private val phase: () -> MultiTrackPhase,
     private val snapshot: () -> SnapshotData?,
 ) {
 
@@ -51,7 +53,12 @@ internal class SnapshotPublisher(
         val s = session() ?: return
         // P2-5：基于现有 extras 复制，避免整体替换抹掉 KEY_MIX_*。
         val extras = Bundle(s.sessionExtras ?: Bundle())
-        val d = snapshot()
+        val p = phase()
+        // ★v0.4.24 Phase 2：阶段**永远**写；tracks / 混音数据只在 ACTIVE 时有效。
+        //   旧协议只有 tracksJson 的 null / "[]" / 非空三态，LOADING（active=false 但
+        //   loadPending=true）与 INACTIVE 都是 null，只能靠猜 → 乐观态被打回原曲。
+        extras.putString(MultiTrackSession.KEY_MT_PHASE, p.name)
+        val d = if (p == MultiTrackPhase.ACTIVE) snapshot() else null
         if (d != null) {
             extras.putString(MultiTrackSession.KEY_TRACKS_JSON, d.tracksJson)
             extras.putString(MultiTrackSession.KEY_ORIGINAL_URI, d.originalUri ?: "")
@@ -73,7 +80,7 @@ internal class SnapshotPublisher(
     private val progressRunnable = object : Runnable {
         override fun run() {
             val s = session()
-            val d = snapshot()
+            val d = if (phase() == MultiTrackPhase.ACTIVE) snapshot() else null
             if (d != null) {
                 val b = Bundle(s?.sessionExtras ?: Bundle())
                 b.putLong(MultiTrackSession.KEY_MIX_POS_MS, d.mixPosMs)

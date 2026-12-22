@@ -17,6 +17,15 @@ import androidx.media3.session.SessionCommand
  * 2. **状态快照**（Service → UI）：[KEY_TRACKS_JSON]（事件驱动，经 `setSessionExtras`）
  *    用 JSON 字符串承载，避免 Bundle 嵌套结构的序列化坑。
  */
+/**
+ * v0.4.24 Phase 2：显式多轨生命周期阶段（替代 tracksJson 的 null / "[]" / 非空三态猜谜）。
+ *
+ * - INACTIVE：不在多轨（也没有在途 load）；
+ * - LOADING：CMD_LOAD 已受理、loadPending=true（VM 应保持乐观态，不能清回原曲）；
+ * - ACTIVE：混音器已就绪（[MultiTrackSession.KEY_TRACKS_JSON] 才是有效轨列表）。
+ */
+enum class MultiTrackPhase { INACTIVE, LOADING, ACTIVE }
+
 object MultiTrackSession {
 
     // ---------------- 命令：UI → Service ----------------
@@ -152,6 +161,9 @@ object MultiTrackSession {
 
     /** Service → UI 的多轨状态快照（JSON）。无该键 = 非多轨模式。 */
     const val KEY_TRACKS_JSON = "nst.tracksJson"
+
+    /** v0.4.24：显式阶段（[MultiTrackPhase.name]）；每次快照必写。 */
+    const val KEY_MT_PHASE = "nst.mtPhase"
 
     /**
      * ★2026-11-10（B1）：Service → UI 的**原始曲** uri/title。
