@@ -64,6 +64,43 @@ class SeparationControllerTest {
     }
 
     @Test
+    fun loadStems_waits_for_confirmation_and_rejects_mismatched_files() = runBlocking {
+        // v0.4.24 Phase 3+4 glue：LoadStems effect 之后 attachment 仍 None（bridge 已受理），
+        // 只有 Domain.StemsLoaded 的确认（来自 phase=ACTIVE）才 Loaded；文件组不符要忽略。
+        val effects = mutableListOf<SeparationEffect>()
+        val c = SeparationController(this) { effects += it }
+        c.start(startRequest())
+        settle()
+        val coverage = Coverage(
+            totalFrames = 1_000L,
+            startFrame = 0L,
+            coveredRanges = listOf(0L..99L),
+            watermarkFrame = 100L,
+        )
+        c.send(SeparationEvent.Domain.SourceReady(1L, coverage, files))
+        settle()
+        c.send(SeparationEvent.Domain.CoverageUpdated(1L, coverage.copy(watermarkFrame = 900L), gateReady = true))
+        settle()
+        assertTrue(effects.any { it is SeparationEffect.LoadStems })
+        assertEquals(AttachmentState.None, c.snapshot.value.attachment)
+
+        val other = StemFiles(listOf("/cache/b/v.wav", "/cache/b/a.wav"))
+        c.send(SeparationEvent.Domain.StemsLoaded(1L, other))
+        settle()
+        assertEquals("文件组不匹配的确认必须忽略", AttachmentState.None, c.snapshot.value.attachment)
+
+        c.send(SeparationEvent.Domain.StemsLoaded(1L, files))
+        settle()
+        assertEquals(AttachmentState.Loaded(1L, trackA, files), c.snapshot.value.attachment)
+        assertEquals(null, c.snapshot.value.job!!.operation)
+
+        c.send(SeparationEvent.Domain.StemsLoaded(1L, files))
+        settle()
+        assertEquals(AttachmentState.Loaded(1L, trackA, files), c.snapshot.value.attachment)
+        c.close()
+    }
+
+    @Test
     fun cancel_and_jobstopped_produce_idle() = runBlocking {
         val effects = mutableListOf<SeparationEffect>()
         val c = SeparationController(this) { effects += it }

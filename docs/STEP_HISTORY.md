@@ -1,4 +1,4 @@
-## v0.4.24（进行中，2026-12-22）：状态统一重构（Phase 0–3）
+## v0.4.24（2026-12-22）：状态统一重构（Phase 0–4）
 
 - 从 v0.4.23 main 新建 `refactor/state-unification`，重新落下
   `isMultiTrackLoaded` 收归（上一版 hotfix 没含它）：`private val … get() = session.isMultiTrack`；
@@ -49,6 +49,12 @@
   - JVM **548/0**（新增“载入请求只标 attempted 不 attach”“文件组不匹配的确认忽略”测试）。
   - 真机：EDGE gate → `confirm playback stems: files=2 job=1` → attachment 确认成功（after 100ms
     `attachment=true job=1 op=null`）→ OFF / Single；D-1 索引路径（job=null）同样确认后 Loaded。
+
+- **Phase 4：glue 测试 + 收尾**：`TracksSnapshotGlueTest`（3 条纯序列：LOADING 保留乐观态、
+  duplicate ACTIVE 幂等、缺 phase/ACTIVE 空轨不动 mode）；`SeparationControllerTest`
+  补 `loadStems_waits_for_confirmation_and_rejects_mismatched_files`（LoadStems 后仍 None；
+  文件组不符的确认忽略；匹配确认后 Loaded 且 operation=null；重复确认幂等）。
+  JVM **552/0**。最终全量 A1–A7 真机回归 + 版本身份链见 v0.4.24 release。
 
 ## v0.4.23（2026-12-21）：EDGE 运行中 clearCurrent 卡「分离中 0%」hotfix
 
