@@ -1,4 +1,4 @@
-## v0.4.25（进行中，2026-12-22）：静态 review B1 收尾（D-4–D-8）
+## v0.4.25（2026-12-23）：静态 review B1 收尾（D-4–D-8）
 
 - **D-4**：`StemMixer` 的 `AudioTrack.write == 0` 不再当成功（旧实现 framePos+=0 → 同块空转）。
   bypass 与 Sonic 两条分支都加 `zeroWriteStreak`（sleep 10ms，连续 5 次重建 sink 并 play）；
